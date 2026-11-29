@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "name": "RetroRadioTab5",
+  "chip": "ESP32-P4",
+  "version": "v26.11.29",
+  "datum": "29.11.2026",
+  "quelle": "https://github.com/DIYLAB-DE/RetroRadioTab5/tree/v26.11.29",
+  "flash_groesse": 16777216,
+  "fassungen": [
+    {
+      "umgebung": "tab5_basis",
+      "kernvariante": "esp32p4_es",
+      "revision_von": 1,
+      "revision_bis": 199,
+      "dateien": [
+        {
+          "name": "bootloader.bin",
+          "pfad": "v26.11.29/tab5_basis/bootloader.bin",
+          "adresse": 8192,
+          "groesse": 21472,
+          "sha256": "65a700971f803a7dcbc0cc94e59d7ffe1449c6b42586d10fc02e735014c40039",
+          "md5": "473725a96457e9e0f6e811259bff7493"
+        },
+        {
+          "name": "partitions.bin",
+          "pfad": "v26.11.29/tab5_basis/partitions.bin",
+          "adresse": 32768,
+          "groesse": 3072,
+          "sha256": "5b30e0aa4a2758647565314087503a6a45f976e9467bc9eef022c6ea2537e21a",
+          "md5": "21bbb5bacd545aede94fb5058203ba13"
+        },
+        {
+          "name": "firmware.bin",
+          "pfad": "v26.11.29/tab5_basis/firmware.bin",
+          "adresse": 5373952,
+          "groesse": 4729696,
+          "sha256": "631579620f926daece85da72ea9a31eb554f461575f20c73022ffda71f74eb5c",
+          "md5": "dc2e15f16a01382d3b2591bfe32a46fd"
+        }
+      ],
+      "loeschen": [
+        {
+          "name": "nvs",
+          "adresse": 36864,
+          "groesse": 24576,
+          "md5": "5c65ae66b72ed07bba39174eb31762ed"
+        },
+        {
+          "name": "stations",
+          "adresse": 5308416,
+          "groesse": 65536,
+          "md5": "ecb99e6ffea7be1e5419350f725da86b"
+        }
+      ],
+      "fruehere_app": [
+        {
+          "adresse": 65536,
+          "groesse": 3145728
+        }
+      ]
+    }
+  ]
+}
