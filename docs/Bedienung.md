@@ -59,7 +59,7 @@ Unter **Serielle Logs** schaltet **Ausgabe über USB** die Diagnosemeldungen fü
 
 Die Seite **Klang** legt fest, wie die Regler in Radio und SD-Player wirken. **Tiefen**, **Mitten** und **Höhen** wählen die Eckfrequenzen der drei Klangregler. **Basisbreite** verbreitert oder verengt das Stereobild, **Loudness** hebt bei geringer Lautstärke Tiefen und Höhen an. Die Werte wirken sofort als Vorschau, **speichern** übernimmt sie, beim Verwerfen gilt wieder der gespeicherte Stand. Lautstärke, Balance und die Pegel der drei Klangregler selbst stellst Du direkt im [Radio](Radio-und-Musik.md#internetradio) ein.
 
-Der eingebaute Lautsprecher ist mono, die Basisbreite ist deshalb nur über die Kopfhörerbuchse zu hören. Steckt ein Kopfhörer, schweigt der Lautsprecher. **Lautsprecher** **Aus** schaltet allen Ton ab, auch an der Kopfhörerbuchse und über den Bluetooth-Sender.
+Der eingebaute Lautsprecher ist mono, die Basisbreite ist deshalb nur über die Kopfhörerbuchse zu hören. Steckt ein Kopfhörer, schweigt der Lautsprecher. **Lautsprecher** **Aus** schaltet nur den eingebauten Lautsprecher ab. Die Kopfhörerbuchse und der Bluetooth-Sender mit Bluetooth-Gerät, optischem Ausgang und UKW-Modulator spielen weiter, und zwar in Stereo. Optischer Ausgang und UKW-Modulator bekommen immer den vollen Pegel, auch wenn der Lautsprecher mitspielt: Der Lautstärkeknopf regelt nur Lautsprecher, Kopfhörerbuchse und Bluetooth-Gerät, laut und leise stellst Du sonst am Empfänger oder am Radio ein. Eine Übersicht aller Fälle steht in der Anleitung zum Bluetooth-Sender unter [Welcher Ausgang wie laut spielt](Bluetooth-Sender.md#welcher-ausgang-wie-laut-spielt). Allen Ton schaltet ein Tipp in die Mitte des Lautstärkeknopfs stumm.
 
 ### Anzeige, Thema und Bildschirm
 
@@ -85,9 +85,25 @@ Die Seite **Info & Neustart** zeigt unter **Netzwerk** WLAN-Name, Netzwerkname, 
 
 **neustart** startet das Tab5 nach einer Rückfrage neu. **zurücksetzen** stellt nach einer Rückfrage die Werkseinstellungen her: Alle WLAN-Profile und Einstellungen gehen dabei verloren. Es ist kein normaler Schritt bei einem Firmware-Update.
 
+## Ein- und Ausschalten
+
+Die Ein-/Aus-Taste an der Seite des Tab5 hat drei Funktionen:
+
+| Drücken | Wirkung |
+|---|---|
+| einmal kurz | Das ausgeschaltete Tab5 schaltet ein. |
+| zweimal kurz hintereinander | Das laufende Tab5 schaltet aus. |
+| gedrückt halten, bis die grüne LED blinkt | Das Tab5 wechselt in den Download-Modus und wartet auf eine neue Firmware. Ausgeschaltet ist es damit nicht. |
+
+Im Download-Modus bleibt das Display dunkel, das Tab5 sieht ausgeschaltet aus. Es läuft aber weiter und verbraucht Strom, bis ein angeschlossener Akku leer ist. Zurück geht es, indem Du das Tab5 aus- und wieder einschaltest.
+
+Nach Ablauf des [Sleep-Timers](Radio-und-Musik.md#favoriten-und-sleep-timer) und bei leerem [Akku](#akkuanzeige) schaltet sich das Tab5 selbst aus, wie nach zweimal Drücken. In einer leeren Stunde der [Zeitfenster](#zeit-und-zeitfenster) ist es dagegen nicht aus: Es schaltet nur Ton und Beleuchtung ab und wartet auf eine Berührung. Im Akkubetrieb verbraucht es dabei weiter Strom. Brauchst Du das Tab5 länger nicht, schalte es mit der Taste aus.
+
 ## Akkuanzeige
 
 Ist am Tab5 ein Akku angeschlossen, zeigt jede Ansicht ein Akkusymbol mit fünf Segmenten, jedes steht für rund 20 % Ladung. Ab drei Segmenten leuchten sie grün, bei zwei gelb, bei einem rot. Unter 10 % blinkt das rote Segment. Ein Blitz im Symbol bedeutet, dass das Tab5 Strom über USB bekommt. Im Hauptmenü und auf dem Sperrbildschirm steht neben dem Symbol die Prozentzahl, in den Einstellungen darüber. Ohne Akku erscheint kein Symbol.
+
+Ist der Akku leer, schaltet sich das Tab5 selbst aus, damit es ihn nicht weiter entlädt. Vorher blinkt eine Weile das rote Segment. Stecke dann das USB-Netzteil an und schalte das Tab5 mit der [Ein-/Aus-Taste](#ein--und-ausschalten) wieder ein. Ohne Netzteil schaltet es sich nach knapp einer Minute erneut aus.
 
 Das Tab5 hat keinen Baustein, der den Füllstand des Akkus misst. Es kennt nur Spannung und Strom. Im Akkubetrieb schätzt es den Füllstand aus der Spannung. Beim Laden zählt es mit, wie viel Strom in den Akku fließt. Die Zahl steigt dabei nur so schnell, wie der Akku wirklich lädt, und zeigt höchstens 95 %. Die 100 % erscheinen erst, wenn der Akku voll ist.
 

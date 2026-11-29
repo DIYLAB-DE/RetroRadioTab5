@@ -102,12 +102,14 @@ namespace
     Tab5Battery::Monitor s_battery;   ///< Auswertung der Akkumessung, einmal je Sekunde gefüttert
     BatteryIcon::State s_batteryState; ///< Anzeigezustand für alle Ansichten
     uint32_t s_batteryReadUs = 0;     ///< Dauer der letzten Akkumessung über I2C in Mikrosekunden
+    uint32_t s_batteryReadAt = 0;     ///< millis() der letzten Akkumessung, der Monitor erwartet genau eine Messung je Sekunde
     Screen s_screen = Screen::Home;
     Source s_source = Source::None;
     bool s_ready = false, s_servicesReady = false, s_codecReady = false, s_listening = false, s_userMuted = false; ///< Start abgeschlossen, Dienste laufen, Codec vorbereitet, Ausgang freigegeben, vom Benutzer stumm
     bool s_audioAvailable = false; ///< Audioworker beim Start bereit, nur dann gibt ein bestätigter Power-down den Codec wieder frei
     Tab5Board::HeadphoneDebounce s_headphone; ///< Entprellte Kopfhörer-Erkennung E1.P7, nur im UI-Task
     bool s_btOutput = false; ///< Der Ton gehört dem Bluetooth-Kopfhörer (BtSender::headphone()): Lautsprecher und Buchse schweigen, der Codec bleibt heruntergefahren. Nur im UI-Task
+    uint8_t s_codecLevel = Tab5Board::CodecSilent; ///< Dämpfung des DAC in halben dB, wie die Firmware sie zuletzt gestellt hat. Bei heruntergefahrenem Codec CodecSilent, weil sein nächster Start dort beginnt. Nur im UI-Task
     bool s_btVolumeKnown = false; ///< Der Kopfhörer hat seine Lautstärke gemeldet, erst dann regelt der Drehknopf ihn, nur im UI-Task
     uint8_t s_speakerVolume = AudioManager::DefaultVolume, s_speakerBeforeMute = 10; ///< Stellung und Rückkehrpegel des Drehknopfs für den Lautsprecher, gemerkt für die Dauer des Bluetooth-Tonwegs
     int16_t s_btLevel = -1; ///< Kopfhörerlautstärke 0..127 laut letztem Stand von s_btSender, -1 unbekannt
@@ -131,6 +133,11 @@ namespace
     char s_i2cInternalList[64] = {}, s_i2cPortAList[48] = {};
     temperature_sensor_handle_t s_chipTemp = nullptr; ///< Interner Temperatursensor des P4, ab dem Start dauerhaft aktiv
     uint32_t s_restartAt = 0, s_wifiWaitingAt = 0;
+    bool s_powerOff = false;                   ///< Das Ausschalten ist angefordert und wartet auf Tonende und freie Karte
+    bool s_powerOffEmpty = false;              ///< Grund der Anforderung ist der leere Akku statt des Sleep-Timers, dann hebt eine Berührung sie nicht auf
+    bool s_emptyHandled = false;               ///< Der leere Akku hat das Ausschalten schon angefordert, erst Strom von außen gibt die nächste Anforderung frei
+    uint32_t s_powerOffAt = 0;                 ///< millis() bei der Anforderung
+    constexpr uint32_t PowerOffDelayMs = 1000; ///< Frist von der Anforderung bis zum Ausschalten. In ihr schreibt der Dienst-Task die zuletzt geänderten Radiowerte
     constexpr uint32_t ThemeRequestId = UINT32_MAX - 3; ///< Kennung des Speicherauftrags von \@thema, nach Erfolg folgt der Neustart
     constexpr uint32_t ModernRequestId = UINT32_MAX - 4; ///< Kennung des Auftrags von \@modernfarbe, nach Erfolg folgt der Neustart
     char s_sdPath[256]{};
@@ -190,6 +197,7 @@ namespace
         // Die PCM läuft bei Hardware-Stumm weiter. An Kopfhörer, optischem Ausgang und UKW-Modulator blendet deshalb der Pico aus.
         s_btSender.setMuted(true);
         const bool muted = Tab5Board::powerDownRadioCodec();
+        s_codecLevel = Tab5Board::CodecSilent;
         // Ein bestätigter Power-down hebt einen früheren Codecfehler auf, sonst bliebe Audio bis zum Neustart gesperrt.
         s_codecReady = s_audioAvailable && muted;
         if (!muted)
@@ -228,13 +236,64 @@ namespace
         return s_audioSequence;
     }
 
-    /** @brief Initialisiert den Codec nach der I2S-Taktumstellung und öffnet den Ausgang für frisches PCM der aktuellen Quelle, mit Bluetooth-Kopfhörer bleibt der Codec heruntergefahren und nur der Pico blendet ein. Benutzer-Stumm bleibt erhalten. */
+    /** @brief Entscheidet, ob der eingebaute Lautsprecher spielt: nur mit der Einstellung „Lautsprecher Ein“ und ohne Stecker in der Buchse. Buchse, Bluetooth-Kopfhörer, optischer Ausgang und UKW-Modulator bekommen den Ton unabhängig davon. @return true, wenn der Verstärker bei freigegebener Ausgabe an sein soll. */
+    bool speakerWanted()
+    {
+        return s_audioSettings.speakers && !s_headphone.inserted();
+    }
+
+    /** @brief Entscheidet, ob am Tab5 selbst niemand zuhört: Mit „Lautsprecher Aus“, ohne Stecker in der Buchse und ohne Bluetooth-Kopfhörer spielen nur optischer Ausgang und UKW-Modulator des Pico. Die Knopfstellung ist dann nicht zu hören. @return true, wenn der Ton nur nach außen geht. */
+    bool onlyOutside()
+    {
+        return !s_btOutput && !s_audioSettings.speakers && !s_headphone.inserted();
+    }
+
+    /** @brief Bezugspegel der Loudness: die Knopfstellung, solange Lautsprecher, Buchse oder Bluetooth-Kopfhörer sie hörbar machen. Geht der Ton nur nach außen, rechnet die Loudness wie bei vollem Pegel und färbt optischen Ausgang und UKW-Modulator nicht nach einem Knopf, den niemand hört. @return Pegel 0..MaxVolume für AudioManager::setLoudnessVolume. */
+    uint8_t loudnessLevel()
+    {
+        return onlyOutside() ? AudioManager::MaxVolume : s_volume;
+    }
+
+    /** @brief Führt die Dämpfung des DAC der Knopfstellung und der Klangregelung nach, solange Lautsprecher oder Buchse freigegeben sind. Der Tonstrom hat immer vollen Pegel, laut und leise macht für Lautsprecher und Buchse allein der DAC. Scheitert der Zugriff, fährt der Codec wie bei jedem Ausgabefehler herunter und enableAudio startet ihn mit der passenden Dämpfung neu. Mit Bluetooth-Kopfhörer bleibt der Codec heruntergefahren. */
+    void applyCodecLevel()
+    {
+        if (!s_listening || s_btOutput)
+            return;
+        const uint8_t level = Tab5Board::codecAttenuation(s_volume, g_audioManager.toneBoost());
+        if (level == s_codecLevel)
+            return;
+        if (Tab5Board::setRadioVolume(level))
+            s_codecLevel = level;
+        else
+            muteAudio();
+    }
+
+    /** @brief Übernimmt einen Pegel aus jedem Bedienweg, jeder Pegel über 0 wird zugleich Rückkehrpegel für das Entstummen aus 0. Der Softwarepegel bleibt voll: Lautsprecher und Buchse regelt der DAC (applyCodecLevel), mit Bluetooth-Kopfhörer geht der Pegel als Kopfhörerlautstärke an den Pico. Optischer Ausgang und UKW-Modulator bekommen den Ton unabhängig vom Pegel. @param volume Pegel 0..MaxVolume. */
+    void setVolume(uint8_t volume)
+    {
+        s_volume = s_shownVolume = volume;
+        s_beforeMute = RadioPreferences::returnVolume(volume, s_beforeMute);
+        g_audioManager.setLoudnessVolume(loudnessLevel());
+        if (s_btOutput && s_btVolumeKnown)
+            s_btSender.setVolume(s_volume);
+        applyCodecLevel();
+    }
+
+    /** @brief Führt Lautsprecherverstärker, Kanalwahl im DAC und Bezugspegel der Loudness nach, wenn sich der Stecker oder die Einstellung „Lautsprecher“ ändert. Der Lautsprecher bekommt die Monomischung, die Buchse Stereo, der Tonstrom zum Pico bleibt Stereo. Scheitert das Umschalten, fährt der Codec wie bei jedem Ausgabefehler herunter und enableAudio startet ihn passend neu. Stumm, Start und Ausgabe aus regelt weiter der Lautsprecherschutz. Gehört der Ton dem Bluetooth-Kopfhörer, bleibt der Codec heruntergefahren. */
+    void applySpeaker()
+    {
+        g_audioManager.setLoudnessVolume(loudnessLevel());
+        if (s_listening && !s_btOutput && !Tab5Board::setSpeaker(speakerWanted()))
+            muteAudio();
+    }
+
+    /** @brief Initialisiert den Codec nach der I2S-Taktumstellung und öffnet den Ausgang für frisches PCM der aktuellen Quelle. Der DAC bekommt dabei die Dämpfung der Knopfstellung, bevor er hörbar wird. Mit Bluetooth-Kopfhörer bleibt der Codec heruntergefahren und nur der Pico blendet ein. Benutzer-Stumm bleibt erhalten. */
     void enableAudio()
     {
         if (s_listening)
             return;
         const auto status = g_audioManager.getStatus();
-        if (!s_codecReady || s_userMuted || !s_audioSettings.speakers || !AudioManager::canOutput(status, s_audioToken))
+        if (!s_codecReady || s_userMuted || !AudioManager::canOutput(status, s_audioToken))
         {
             s_audioReadyAt = 0;
             return;
@@ -252,7 +311,12 @@ namespace
         if (s_btOutput)
             s_listening = true;
         else
-            s_listening = Tab5Board::prepareRadioCodec() && Tab5Board::unmuteRadio(!s_headphone.inserted());
+        {
+            const uint8_t level = Tab5Board::codecAttenuation(s_volume, g_audioManager.toneBoost());
+            s_listening = Tab5Board::prepareRadioCodec() && Tab5Board::unmuteRadio(speakerWanted(), level);
+            if (s_listening)
+                s_codecLevel = level;
+        }
         if (s_listening)
         {
             // Der BtSender-Task sendet die Rate vor STUMM AUS. Der Pico blendet Kopfhörer, optischen Ausgang und UKW-Modulator ein. Der Pico bekommt den Ton immer, wenn er versorgt ist.
@@ -263,10 +327,10 @@ namespace
         // Der Power-down in stopAudio entscheidet, ob der Codec für den nächsten Start bereit bleibt.
         if (!s_listening)
             stopAudio();
-        LOG_INFO_F("AUDIO_AUSGANG Aktiv=%u Pegel=%u/100 PCM-Wartezeit=%lu ms Bluetooth=%u", s_listening, s_volume, static_cast<unsigned long>(settledMs), s_btOutput);
+        LOG_INFO_F("AUDIO_AUSGANG Aktiv=%u Pegel=%u/100 PCM-Wartezeit=%lu ms Bluetooth=%u DAC=-%u.%u dB Mono=%u", s_listening, s_volume, static_cast<unsigned long>(settledMs), s_btOutput, s_codecLevel / 2, (s_codecLevel & 1) * 5, s_listening && !s_btOutput && speakerWanted());
     }
 
-    /** @brief Fragt die Kopfhörer-Erkennung zyklisch ab. Bei gestecktem Stecker bleibt der Lautsprecherverstärker aus und die Buchse bekommt Stereo. Stumm, Start und Ausgabe aus regelt weiter der Lautsprecherschutz. Gehört der Ton dem Bluetooth-Kopfhörer, bleiben Stereo und der ausgeschaltete Verstärker unabhängig vom Stecker. @param now millis(). */
+    /** @brief Fragt die Kopfhörer-Erkennung zyklisch ab. Bei gestecktem Stecker bleibt der Lautsprecherverstärker aus und die Buchse bekommt Stereo (applySpeaker). Gehört der Ton dem Bluetooth-Kopfhörer, bleibt der Codec unabhängig vom Stecker heruntergefahren. @param now millis(). */
     void updateHeadphone(uint32_t now)
     {
         if (!s_headphone.due(now))
@@ -275,10 +339,7 @@ namespace
         const bool read = Tab5Board::readHeadphone(inserted);
         if (!s_headphone.update(now, read, inserted))
             return;
-        g_audioManager.setStereoOutput(s_btOutput || s_headphone.inserted());
-        // Bei freigegebenem Ausgang nur den Verstärker nachführen. Scheitert das, fährt der Codec wie bei jedem Ausgabefehler herunter und enableAudio startet ihn passend neu.
-        if (s_listening && !s_btOutput && !Tab5Board::setSpeaker(!s_headphone.inserted()))
-            muteAudio();
+        applySpeaker();
         LOG_INFO_F("KOPFHOERER Stecker=%u Ausgabe=%u", s_headphone.inserted(), s_listening);
     }
 
@@ -299,17 +360,6 @@ namespace
             return;
         s_shownAt = now;
         s_shownVolume = s_shownVolume < s_volume ? s_shownVolume + 1 : s_shownVolume - 1;
-    }
-
-    /** @brief Übernimmt einen Pegel aus jedem Bedienweg, jeder Pegel über 0 wird zugleich Rückkehrpegel für das Entstummen aus 0. Mit Bluetooth-Kopfhörer bleibt der Softwarepegel voll und der Pegel geht als Kopfhörerlautstärke an den Pico. @param volume Pegel 0..MaxVolume. */
-    void setVolume(uint8_t volume)
-    {
-        s_volume = s_shownVolume = volume;
-        s_beforeMute = RadioPreferences::returnVolume(volume, s_beforeMute);
-        g_audioManager.setVolume(s_btOutput ? AudioManager::MaxVolume : s_volume);
-        g_audioManager.setLoudnessVolume(s_volume);
-        if (s_btOutput && s_btVolumeKnown)
-            s_btSender.setVolume(s_volume);
     }
 
     /** @brief Übernimmt den Tonweg des Bluetooth-Senders: Ist der Kopfhörer verbunden (BtSender::headphone()), gehört ihm der Ton in Stereo mit vollem Softwarepegel, enableAudio gibt ihn dort frei, und der Drehknopf zeigt und regelt die Kopfhörerlautstärke, sobald der Kopfhörer sie gemeldet hat. Seine Tasten bewegen den Knopf mit. Endet die Verbindung, gewollt oder nicht, schaltet das Tab5 stumm wie mit der Stummtaste und stellt den Knopf auf den Lautsprecherpegel von vorher zurück. „Ton an“ spielt danach über Lautsprecher bzw. Buchse. Optischer Ausgang und UKW-Modulator des Pico bekommen den Ton unabhängig davon, solange der Pico versorgt ist. */
@@ -335,7 +385,6 @@ namespace
                 setVolume(s_speakerVolume);
                 s_lastStatus = 0;
             }
-            g_audioManager.setStereoOutput(s_btOutput || s_headphone.inserted());
             LOG_INFO_F("BT AUSGABE %s Stumm=%u Pegel=%u", headphone ? "Kopfhoerer" : "Tab5", s_userMuted, s_volume);
         }
         // Jede neue Meldung des Kopfhörers stellt den Drehknopf. setVolume schickt sie nicht zurück, weil BtSender sie als gesendet führt.
@@ -375,16 +424,13 @@ namespace
         s_services.saveRadioPreferences(value);
     }
 
-    /** @brief Übernimmt den Klangentwurf ohne NVS-Zugriff und erhält die zentrale Stummschaltung. */
+    /** @brief Übernimmt den Klangentwurf ohne NVS-Zugriff. „Lautsprecher Aus“ schaltet nur den eingebauten Lautsprecher ab, Buchse und Pico spielen weiter in Stereo (applySpeaker). Die zentrale Stummschaltung bleibt unberührt. */
     bool applySound(const Settings::Sound &sound)
     {
         if (!g_audioManager.setTuning({sound.eqLow, sound.eqPeak, sound.eqHigh, sound.width, sound.loudness}))
             return false;
         s_audioSettings = sound;
-        if (!sound.speakers)
-            muteAudio();
-        else
-            enableAudio();
+        applySpeaker();
         return true;
     }
 
@@ -468,6 +514,34 @@ namespace
             LOG_INFO("ZEITFENSTER Schlaf");
         else
             LOG_INFO(s_config.pinLock ? "ZEITFENSTER Wach, PIN erforderlich" : "ZEITFENSTER Wach");
+    }
+
+    /** @brief Fordert das Ausschalten des Tab5 an: Der Ton stoppt, das Tab5 wechselt dunkel ins Hauptmenü, powerOffWhenReady() schaltet danach aus. @param emptyBattery true beim leeren Akku, false nach abgelaufenem Sleep-Timer. */
+    void requestPowerOff(bool emptyBattery)
+    {
+        applyWindow(s_timeWindow.sleepNow(), millis());
+        s_powerOff = true;
+        s_powerOffEmpty = emptyBattery;
+        s_powerOffAt = millis();
+    }
+
+    /** @brief Schaltet das Tab5 nach einer Anforderung aus, sobald der Ton steht, die Frist PowerOffDelayMs um ist und weder Webportal noch FTP die Karte halten. Danach schaltet nur die Ein-/Aus-Taste wieder ein. Weckt vorher eine Berührung das Tab5, entfällt das Ausschalten nach dem Sleep-Timer, beim leeren Akku bleibt es dabei. Läuft das Tab5 nach der Abschaltfolge weiter, bleibt es dunkel und wacht wie im Zeitfenster per Berührung auf. */
+    void powerOffWhenReady()
+    {
+        if (!s_powerOff)
+            return;
+        if (!s_powerOffEmpty && !s_timeWindow.sleeping())
+        {
+            s_powerOff = false;
+            return;
+        }
+        if (!audioStopped() || s_services.fileLeased() || millis() - s_powerOffAt <= PowerOffDelayMs)
+            return;
+        s_powerOff = false;
+        const char *reason = s_powerOffEmpty ? "AKKU leer," : "SLEEP-TIMER";
+        LOG_INFO_F("%s Tab5 schaltet aus", reason);
+        const bool confirmed = Tab5Board::powerOff();
+        LOG_ERROR_F("%s Tab5 läuft nach der Abschaltfolge weiter, I2C %s. Display bleibt dunkel", reason, confirmed ? "bestätigt" : "FEHLER");
     }
 
     /** @brief Stellt nach einem Modal nur den darunterliegenden Bildschirm wieder her. */
@@ -569,9 +643,7 @@ namespace
             s_lastStatus = 0;
         }
         else if (input.action == A::Sleep)
-        {
-            applyWindow(s_timeWindow.sleepNow(), millis());
-        }
+            requestPowerOff(false);
     }
 
     /** @brief Führt externe Senderwahl ebenfalls durch die native Zeigerbewegung. */
@@ -1315,18 +1387,22 @@ namespace
         localtime_r(&current, &local);
         const bool valid = local.tm_year >= 100 && local.tm_year < 200;
         {
-            // Spannung und Strom der Akkuleitung aus dem INA226, Ladestatus aus E2: drei kurze I2C-Zugriffe je Sekunde im UI-Task.
-            const uint32_t before = micros();
-            Tab5Battery::Sample sample;
-            sample.millivolts = static_cast<uint16_t>(std::max<int32_t>(0, M5.Power.getBatteryVoltage()));
-            sample.milliamps = static_cast<int16_t>(std::max<int32_t>(INT16_MIN, std::min<int32_t>(INT16_MAX, M5.Power.getBatteryCurrent())));
-            sample.charging = M5.Power.isCharging() == m5::Power_Class::is_charging;
-            s_batteryReadUs = micros() - before;
-            s_battery.feed(sample);
-            // Eine vollständige Ladung hat die Akkugröße geliefert, der Dienst-Task schreibt sie in den Flash.
-            Tab5Battery::Calibration learned;
-            if (s_battery.takeCalibration(learned))
-                s_services.saveBattery(learned);
+            // Spannung und Strom der Akkuleitung aus dem INA226, Ladestatus aus E2: drei kurze I2C-Zugriffe je Sekunde im UI-Task. Der Takt ist eigen, weil Bedienwege wie der Lautstärkeknopf die Statusrunde vorzeitig auslösen. Mehrere Messungen je Sekunde füllen sonst das Messfenster mit gleichen Werten, und ein fehlender Akku gilt kurz als erkannt.
+            if (!s_batteryReadAt || now - s_batteryReadAt >= 1000)
+            {
+                s_batteryReadAt = now;
+                const uint32_t before = micros();
+                Tab5Battery::Sample sample;
+                sample.millivolts = static_cast<uint16_t>(std::max<int32_t>(0, M5.Power.getBatteryVoltage()));
+                sample.milliamps = static_cast<int16_t>(std::max<int32_t>(INT16_MIN, std::min<int32_t>(INT16_MAX, M5.Power.getBatteryCurrent())));
+                sample.charging = M5.Power.isCharging() == m5::Power_Class::is_charging;
+                s_batteryReadUs = micros() - before;
+                s_battery.feed(sample);
+                // Eine vollständige Ladung hat die Akkugröße geliefert, der Dienst-Task schreibt sie in den Flash.
+                Tab5Battery::Calibration learned;
+                if (s_battery.takeCalibration(learned))
+                    s_services.saveBattery(learned);
+            }
             const auto &battery = s_battery.status();
             s_batteryState.present = battery.present;
             s_batteryState.external = battery.external;
@@ -1402,6 +1478,14 @@ namespace
         stringutils::safeCopy(status.firmware, FW_VERSION);
         s_settings.setStatus(status);
         applyWindow(s_timeWindow.evaluate(home.timeValid, local, s_config.timeWindows), now);
+        // Ein leerer Akku fordert das Ausschalten einmal an, auch im dunklen Zustand des Zeitfensters. Strom von außen nimmt die Meldung zurück.
+        if (!s_battery.status().empty)
+            s_emptyHandled = false;
+        else if (!s_emptyHandled && !s_powerOff)
+        {
+            s_emptyHandled = true;
+            requestPowerOff(true);
+        }
     }
 
     /** @brief Verarbeitet nur Metadaten der aktuellen, quellenübergreifend eindeutigen Wiedergabe. */
@@ -1412,9 +1496,9 @@ namespace
         // audio-lite gibt mit der Quellrate aus. Der Pico rechnet sie für Kopfhörer und optischen Ausgang um, stellt den UKW-Modulator darauf ein und erfährt auch einen Wechsel mitten im Strom.
         if (current)
             s_btSender.setRate(audio.sampleRate);
-        if (s_listening && (s_userMuted || !s_audioSettings.speakers || !current || audio.state != AudioManager::State::Streaming || audio.pcmAgeMs > 1000))
+        if (s_listening && (s_userMuted || !current || audio.state != AudioManager::State::Streaming || audio.pcmAgeMs > 1000))
             muteAudio();
-        if (!s_listening && !s_userMuted && s_audioSettings.speakers && s_codecReady)
+        if (!s_listening && !s_userMuted && s_codecReady)
             enableAudio();
         AudioManagerEventType type;
         char event[AudioManager::MAX_EVENT_STRING_LENGTH];
@@ -1839,10 +1923,16 @@ namespace
             LOG_PLAIN_F("E1 nicht lesbar");
     }
 
-    /** @brief Verarbeitet \@akku:<0..100> (Akkubetrieb), \@akku:<0..100>:netz (Strom von außen), \@akku:demo (Vorführung aller Zustände) und \@akku:echt (zurück zur Messung). Die Simulation ersetzt nur die Anzeige, gilt bis zum Neustart und lässt die Messung weiterlaufen. @param argument Text hinter \@akku:. */
+    /** @brief Verarbeitet \@akku:<0..100> (Akkubetrieb), \@akku:<0..100>:netz (Strom von außen), \@akku:demo (Vorführung aller Zustände), \@akku:echt (zurück zur Messung) und \@akku:leer (fordert das Ausschalten an, als hätte die Messung den Akku leer gemeldet, das Tab5 schaltet sich aus). Die Simulation ersetzt nur die Anzeige, gilt bis zum Neustart und lässt die Messung weiterlaufen. @param argument Text hinter \@akku:. */
     void receiveBattery(const char *argument)
     {
         int percent = -1, end = 0;
+        if (strcmp(argument, "leer") == 0)
+        {
+            LOG_PLAIN_F("AKKU_USB Leer=1");
+            requestPowerOff(true);
+            return;
+        }
         if (strcmp(argument, "demo") == 0)
             s_battery.demo();
         else if (strcmp(argument, "echt") == 0)
@@ -2014,7 +2104,7 @@ namespace
                 {
                     const auto &battery = s_battery.status();
                     LOG_PLAIN_F("AKKU Erkannt=%u Prozent=%u Netz=%u Simulation=%u Messung=%u mV=%u Glatt=%u mA=%d Laden=%u Wechsel=%u Schwankung=%u LesenUs=%lu", battery.present, battery.percent, battery.external, battery.simulated, battery.measured, battery.millivolts, battery.smoothed, battery.milliamps, battery.charging, battery.toggles, battery.spread, static_cast<unsigned long>(s_batteryReadUs));
-                    LOG_PLAIN_F("AKKUSTAND Zaehler=%u.%u Voll=%u Kapazitaet=%u Gelernt=%u Ri=%u Geladen=%u Lernlauf=%u", battery.level10 / 10, battery.level10 % 10, battery.full, battery.calibration.capacityMah, battery.calibration.learned, battery.calibration.resistanceMohm, battery.chargedMah, battery.learning);
+                    LOG_PLAIN_F("AKKUSTAND Zaehler=%u.%u Voll=%u Kapazitaet=%u Gelernt=%u Ri=%u Geladen=%u Lernlauf=%u Leer=%u", battery.level10 / 10, battery.level10 % 10, battery.full, battery.calibration.capacityMah, battery.calibration.learned, battery.calibration.resistanceMohm, battery.chargedMah, battery.learning, battery.empty);
                 }
                 LOG_PLAIN_F("AUDIO Rate=%lu Bitrate=%lu Codec=%u Puffer=%lu Luecken=%lu LueckenMs=%lu", static_cast<unsigned long>(status.sampleRate), static_cast<unsigned long>(status.bitRate), static_cast<unsigned>(status.codec), static_cast<unsigned long>(status.inputBytes), static_cast<unsigned long>(status.pcmGaps), static_cast<unsigned long>(status.pcmGapMs));
                 {
@@ -2178,6 +2268,8 @@ void setup()
     applyScreen(s_config.brightness, s_config.rotation, s_config.autoRotate);
     applyUkw(s_config);
     s_audioSettings = s_services.sound();
+    // Der Tonstrom geht immer mit vollem Softwarepegel an Codec und Pico. Laut und leise macht für Lautsprecher und Buchse der DAC (applyCodecLevel).
+    g_audioManager.setVolume(AudioManager::MaxVolume);
     setVolume(s_audioSettings.volume);
     applySound(s_audioSettings);
     s_access.setPinValidator([](const char *pin)
@@ -2269,6 +2361,7 @@ void loop()
     if (!touch.isPressed())
         s_timeWindow.observeTouch(false);
     processSettings();
+    powerOffWhenReady();
     forwardBluetooth();
     processSdAction();
 #if TAB5_USB_FERNSTEUERUNG
@@ -2284,6 +2377,7 @@ void loop()
     updateBluetoothOutput();
     glideKnob(now);
     updateHeadphone(now);
+    applyCodecLevel();
     updatePlayback(now);
     M5.Display.startWrite();
     if (gfxBlocked)

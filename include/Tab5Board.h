@@ -10,9 +10,13 @@ namespace Tab5Board
     constexpr uint8_t I2cScl = 32;                 ///< SCL des internen I2C-Busses (GPIO)
     constexpr uint8_t CodecAddress = 0x10;         ///< 7-Bit-I2C-Adresse des ES8388
     constexpr uint8_t ExpanderAddress = 0x43;      ///< PI4IOE5V6408 E1 mit dem Lautsprecherverstärker
-    constexpr uint8_t Expander2Address = 0x44;     ///< PI4IOE5V6408 E2 mit WLAN-Versorgung und USB-A, die Firmware liest ihn nur zur Diagnose
+    constexpr uint8_t Expander2Address = 0x44;     ///< PI4IOE5V6408 E2 mit WLAN-Versorgung, USB-A und Abschaltimpuls. Die Firmware liest ihn zur Diagnose und schreibt dort nur den Abschaltimpuls
     constexpr uint8_t SpeakerMask = 1U << 1;       ///< E1.P1: Lautsprecherverstärker, High = freigegeben
     constexpr uint8_t BusPowerMask = 1U << 2;      ///< E1.P2: EXT5V_EN, Lastschalter der 5 V an M5-Bus 28, Port A und der 2x5-Leiste. Eingang, Pull-up = an, Pull-down = aus
+    constexpr uint8_t PowerOffMask = 1U << 4;      ///< E2.P4: PWROFF_PLUSE, Ausgang mit Ruhepegel Low. Eine Folge von Pegelwechseln schaltet die Versorgung des Tab5 ab
+    constexpr int PowerOffEdges = 10;              ///< Pegelwechsel der Abschaltfolge, beginnend mit Low, wie M5Unified Power.powerOff
+    constexpr uint32_t PowerOffEdgeMs = 50;        ///< Abstand der Pegelwechsel in Millisekunden, wie M5Unified Power.powerOff
+    constexpr uint32_t PowerOffSettleMs = 500;     ///< Wartezeit nach der Folge in Millisekunden, danach gilt das Tab5 als weiterlaufend
     constexpr uint8_t HeadphoneMask = 1U << 7;     ///< E1.P7: Kopfhörer-Erkennung der 3,5-mm-Buchse, Eingang ohne internen Pull, High = Stecker steckt
     constexpr uint8_t ExpanderDirectionRegister = 0x03;     ///< PI4IOE5V6408-Richtung, 1 = Ausgang
     constexpr uint8_t ExpanderOutputRegister = 0x05;        ///< PI4IOE5V6408-Ausgangslatch
@@ -23,8 +27,13 @@ namespace Tab5Board
     constexpr uint32_t HeadphonePollMs = 50;       ///< Abstand der Abfragen von E1.P7 im UI-Task
     constexpr uint8_t HeadphoneStableReads = 3;    ///< So viele gleiche Abfragen in Folge übernehmen einen neuen Steckerzustand
     constexpr uint8_t CodecMuteRegister = 0x19;    ///< ES8388-Register mit dem DAC-Mute-Bit
-    constexpr uint8_t DacWordLength = 0x20;        ///< ES8388 DACCONTROL1 (0x17): Philips-I2S, 32-Bit-Wort in den 32-Bit-Slots von audio-lite. 16 Bit (0x18) und 24 Bit (0x00) wurden gegen den stummen Start geprüft und änderten nichts. Entscheidend ist der Reset der DAC-Zustandsmaschine (0x02 Bit 4) am Ende der Startfolge
+    constexpr uint8_t DacFormat = 0xa0;        ///< ES8388 DACCONTROL1 (0x17): Philips-I2S, 32-Bit-Wort in den 32-Bit-Slots von audio-lite, dazu Kanaltausch (Bit 7). Ohne den Kanaltausch gibt die Kopfhörerbuchse links und rechts vertauscht aus (am Gerät gehört). Der Tonstrom zum Pico bleibt davon unberührt, der Lautsprecher bekommt die Monomischung. 16 Bit (0x18) und 24 Bit (0x00) wurden gegen den stummen Start geprüft und änderten nichts. Entscheidend ist der Reset der DAC-Zustandsmaschine (0x02 Bit 4) am Ende der Startfolge
     constexpr uint8_t CodecMuteMask = 1U << 2;     ///< DAC-Mute im Register 0x19
+    constexpr uint8_t CodecVolumeLeftRegister = 0x1a;  ///< ES8388 LDACVOL: Dämpfung des linken DAC-Kanals in Schritten von 0,5 dB, 0 = 0 dB
+    constexpr uint8_t CodecVolumeRightRegister = 0x1b; ///< ES8388 RDACVOL: Dämpfung des rechten DAC-Kanals, Schritte wie links
+    constexpr uint8_t CodecSilent = 0xc0;          ///< Größte Dämpfung des DAC: 192 Schritte, -96 dB. Zugleich die Vorgabe des ES8388 nach seinem Reset
+    constexpr uint8_t CodecMonoRegister = 0x1d;    ///< ES8388 DACCONTROL7 mit dem Mono-Bit, die übrigen Bits bleiben 0
+    constexpr uint8_t CodecMonoMask = 1U << 5;     ///< Mono im Register 0x1d: Beide DAC-Kanäle bekommen (L+R)/2
     constexpr uint32_t I2cFrequency = 400000;      ///< Bustakt für Codec und Expander in Hz
     constexpr uint8_t I2sMclk = 30;                ///< I2S-Mastertakt (GPIO)
     constexpr uint8_t I2sBclk = 27;                ///< I2S-Bittakt (GPIO)
@@ -42,7 +51,25 @@ namespace Tab5Board
     /** @brief Prüft einen eigenen PSRAM-Puffer mit zwei Mustern und gibt ihn wieder frei. @param bytes Größe des Prüfpuffers in Bytes, durch vier teilbar. @return true bei vollständig erfolgreicher Prüfung. */
     bool testPsram(size_t bytes);
 
-    /** @brief Fährt den ES8388 vollständig herunter und initialisiert ihn für audio-lite mit 32-Bit-I2S und ausgeschaltetem Verstärker. I2S-Takte müssen bereits laufen, M5.Speaker darf nicht laufen. Nur zur Audioinitialisierung aus dem UI-Task aufrufen. @return true bei bestätigter Konfiguration. */
+    /**
+     * @brief Rechnet eine Knopfstellung in die Dämpfung des DAC um.
+     *
+     * Maß ist die Kennlinie von audio-lite für 100 Stufen (-112 t³ + 172 t² - 60 dB mit t = Stellung / 100). Der Tonstrom hat immer vollen Pegel, laut und leise macht für Lautsprecher und Buchse der DAC. Die Klangregelung senkt den Tonstrom um ihre größte Anhebung, damit er nicht übersteuert. boost gleicht das aus, höchstens bis 0 dB.
+     * @param volume Knopfstellung 0..100, 0 ergibt CodecSilent.
+     * @param boost Größte Anhebung der Klangregelung in halben dB.
+     * @return Wert für LDACVOL und RDACVOL in halben dB, 0 (0 dB) bis CodecSilent.
+     */
+    constexpr uint8_t codecAttenuation(uint8_t volume, uint8_t boost = 0)
+    {
+        if (volume == 0)
+            return CodecSilent;
+        const float t = volume >= 100 ? 1.0f : volume / 100.0f;
+        const float halfDb = 2.0f * (60.0f - 172.0f * t * t + 112.0f * t * t * t);
+        const int steps = halfDb <= 0.0f ? 0 : static_cast<int>(halfDb + 0.5f);
+        return static_cast<uint8_t>(steps > boost ? steps - boost : 0);
+    }
+
+    /** @brief Fährt den ES8388 vollständig herunter und initialisiert ihn für audio-lite mit 32-Bit-I2S, ausgeschaltetem Verstärker und größter Dämpfung des DAC (CodecSilent). I2S-Takte müssen bereits laufen, M5.Speaker darf nicht laufen. Nur zur Audioinitialisierung aus dem UI-Task aufrufen. @return true bei bestätigter Konfiguration. */
     bool prepareRadioCodec();
 
     /** @brief Fährt den ES8388 bei noch laufenden I2S-Takten vollständig herunter, bevor die Quelle ihre Takte ändert oder stoppt. Verstärker bleibt aus. M5.Speaker darf nicht laufen. Bis zu drei Versuche, zusammen schlimmstenfalls einige Millisekunden. @return true bei bestätigtem Power-down. */
@@ -51,10 +78,13 @@ namespace Tab5Board
     /** @brief Schaltet ausschließlich Codec und Verstärker stumm, ohne I2S zu beenden. Nur aus dem UI-Task aufrufen. @return true bei bestätigten I2C-Zugriffen. */
     bool muteRadio();
 
-    /** @brief Gibt den vorbereiteten Codec frei und den Verstärker nur bei freier Buchse. Der Aufrufer muss frisches, leises PCM sicherstellen. @param speaker false lässt den Lautsprecherverstärker aus, etwa bei gestecktem Kopfhörer. @return true bei bestätigter Freigabe. */
-    bool unmuteRadio(bool speaker);
+    /** @brief Gibt den vorbereiteten Codec frei und den Verstärker nur für den Lautsprecher. Vorher stellt sie Mono oder Stereo und die Dämpfung des DAC ein und liest beides zurück, weil der Tonstrom mit vollem Pegel ankommt. Der Aufrufer muss frisches PCM sicherstellen. @param speaker true gibt den Lautsprecherverstärker frei und mischt im DAC zu Mono. false lässt ihn aus und gibt Stereo, etwa bei gestecktem Kopfhörer. @param attenuation Dämpfung des DAC aus codecAttenuation(). @return true bei bestätigter Freigabe, sonst bleiben Codec und Verstärker stumm. */
+    bool unmuteRadio(bool speaker, uint8_t attenuation);
 
-    /** @brief Schaltet nur den Lautsprecherverstärker E1.P1 per Lesen, Ändern, Schreiben. Codec und übrige Expanderbits bleiben unverändert. Nur aus dem UI-Task aufrufen. @param on true schaltet ihn ein. @return true bei bestätigtem I2C-Zugriff. */
+    /** @brief Stellt die Dämpfung beider DAC-Kanäle im laufenden Betrieb und liest sie zurück. Der ES8388 blendet mit seiner Soft-Ramp über (Register 0x19 Bit 5). Nur aus dem UI-Task aufrufen. @param attenuation Dämpfung aus codecAttenuation(), Werte über CodecSilent gelten als CodecSilent. @return true, wenn beide Register den Wert bestätigen. */
+    bool setRadioVolume(uint8_t attenuation);
+
+    /** @brief Schaltet den Lautsprecherverstärker E1.P1 per Lesen, Ändern, Schreiben und dazu die Kanalwahl im DAC: Monomischung, bevor der Lautsprecher spielt, Stereo für die Buchse, nachdem er schweigt. Übrige Codecregister und Expanderbits bleiben unverändert. Nur aus dem UI-Task aufrufen. @param on true schaltet ihn ein. @return true bei bestätigten I2C-Zugriffen. */
     bool setSpeaker(bool on);
 
     /** @brief Liest den Lautsprecherverstärker E1.P1 aus dem Ausgangslatch. @param on Erhält den Zustand, nur bei Erfolg gültig. @return true bei bestätigtem I2C-Zugriff. */
@@ -91,6 +121,14 @@ namespace Tab5Board
      * @return true bei bestätigten I2C-Zugriffen.
      */
     bool setBusPower(bool on);
+
+    /**
+     * @brief Schaltet das Tab5 über PWROFF_PLUSE (E2.P4) aus, mit der Folge von M5Unified Power.powerOff: PowerOffEdges Pegelwechsel im Abstand von PowerOffEdgeMs, beginnend mit Low.
+     *
+     * Ändert per Lesen, Ändern, Schreiben nur Bit 4 im Ausgangslatch von E2. Alle übrigen Bits von E2 und ganz E1 bleiben unverändert. Wirkt die Folge, endet die Versorgung und die Funktion kehrt nicht zurück. Sonst wartet sie PowerOffSettleMs, stellt den Ruhepegel Low wieder her und kehrt nach rund 1 s zurück. Der Aufrufer stoppt vorher den Ton und wartet auf gesicherte Daten. Nur aus dem UI-Task aufrufen.
+     * @return true bei bestätigten I2C-Zugriffen, false bei einem I2C-Fehler. In beiden Fällen läuft das Tab5 weiter.
+     */
+    bool powerOff();
 
     /** @brief Ob EXT5V_EN laut gelesener E1-Register freigeben soll: als treibender Ausgang das Latch, sonst ein aktiver Pull-up. Den tatsächlichen Pegel zeigt ExpanderRegisters::input. */
     inline bool busPowerSelected(const ExpanderRegisters &e1)

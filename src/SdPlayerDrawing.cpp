@@ -765,21 +765,18 @@ void SdPlayer::drawAnalogClock(UiCanvas *sprite, int &lastDrawnSecond, int32_t x
     present(*sprite, x, y);
 }
 
-void SdPlayer::drawDigitalClock(UiCanvas *sprite, int &lastDrawnSecond, int32_t x, int32_t y, int remainingMinutes, int remainingSeconds)
+void SdPlayer::drawDigitalClock(UiCanvas *sprite, int &lastDrawnSecond, int32_t x, int32_t y, int remainingMinutes, int remainingSeconds, int timerTotalSeconds)
 {
     if (!sprite)
         return;
 
     constexpr int MAX_TIMER_MINUTES = 60;
 
-    const uint16_t colorBackground = farbe(Rolle::GemGrund);
     const uint16_t colorTrack = farbe(Rolle::UhrDigitalSpur);
     const uint16_t colorText = farbe(Rolle::UhrDigitalZiffern);
 
     const int SPRITE_WIDTH = sprite->width();
     const int SPRITE_HEIGHT = sprite->height();
-    // 1,5-fach des Originals: Ring 26 vom rechten Rand, Radius cy-6, Stärke 4,5
-    const float cx = SPRITE_WIDTH - 39;
     const float cy = SPRITE_HEIGHT / 2.0f;
 
     if (remainingMinutes < -1 || remainingMinutes > MAX_TIMER_MINUTES)
@@ -824,39 +821,35 @@ void SdPlayer::drawDigitalClock(UiCanvas *sprite, int &lastDrawnSecond, int32_t 
 
     if (remainingMinutes != -1)
     {
-        sprite->drawSmoothGauge(cx, cy,
-                                cy - 9.0f, 6.75f,
-                                0, 360,
-                                0, MAX_TIMER_MINUTES, remainingMinutes,
-                                farbe(Rolle::UhrTimerBogen),
-                                colorTrack,
-                                true,
-                                colorBackground);
+        // Font7 in halber Größe schreibt die Restzeit als MM:SS am Stück. Ihre Unterkante und die Oberkante des Balkens liegen bündig mit den Uhrziffern, über deren Segmenten Font7 eine Zeile frei lässt.
+        const int clockTop = static_cast<int>(cy) - sprite->fontHeight() / 2;
+        const int clockBottom = clockTop + sprite->fontHeight();
+        sprite->setTextSize(NL::Clock::TIMER_TEXT_SIZE);
+        const int timerWidth = sprite->textWidth("88:88");
+        const int timerX = SPRITE_WIDTH - timerWidth;
+        const int timerTop = clockBottom - sprite->fontHeight();
+        const int barTop = clockTop + 1;
 
-        // Statische Variablen für Font-Maße (werden nur einmal berechnet)
-        static int timer_text_max_width = 0;
-        static int timer_font_height = 0;
-        sprite->setFont(&fonts::DejaVu12);
-        sprite->setTextSize(1.0f);
+        // Der Balken ist mit der gewählten Dauer voll und bleibt bis zum Ablauf mindestens einen Pixel breit
+        const int remainingTotal = remainingMinutes * 60 + remainingSeconds;
+        const int filled = timerTotalSeconds > 0 ? std::min(timerWidth, (timerWidth * remainingTotal + timerTotalSeconds - 1) / timerTotalSeconds) : 0;
+        sprite->fillRect(timerX, barTop, timerWidth, NL::Clock::TIMER_BAR_H, colorTrack);
+        sprite->fillRect(timerX, barTop, filled, NL::Clock::TIMER_BAR_H, farbe(Rolle::UhrTimerBogen));
 
-        if (timer_text_max_width == 0)
-        {
-            timer_text_max_width = sprite->textWidth("88");
-            timer_font_height = sprite->fontHeight();
-        }
-
-        sprite->fillRect(SPRITE_WIDTH - timer_text_max_width, 0, timer_text_max_width, timer_font_height, colorBackground);
-        char remainingMinutesBuffer[4];
-        stringutils::safeFormat(remainingMinutesBuffer, 4, "%02d", remainingMinutes);
-        sprite->setTextDatum(top_right);
-        sprite->setTextColor(farbe(Rolle::UhrTimerZahl));
-        sprite->drawString(remainingMinutesBuffer, SPRITE_WIDTH, 0);
-
-        sprite->fillRect(SPRITE_WIDTH - timer_text_max_width, SPRITE_HEIGHT - timer_font_height, timer_text_max_width, timer_font_height, colorBackground);
-        char remainingSecondsBuffer[4];
-        stringutils::safeFormat(remainingSecondsBuffer, 4, "%02d", remainingSeconds);
+        // "88 88" in Uhr.DigitalSpur überdeckt die Ziffern der Vorsekunde, weil die Zahlen ohne Hintergrundfarbe stehen. Das Leerzeichen hält die Stelle des Doppelpunkts frei.
+        char remainingBuffer[8];
+        stringutils::safeFormat(remainingBuffer, sizeof(remainingBuffer), "%02d %02d", remainingMinutes, remainingSeconds);
         sprite->setTextDatum(bottom_right);
-        sprite->drawString(remainingSecondsBuffer, SPRITE_WIDTH, SPRITE_HEIGHT);
+        sprite->setTextColor(colorTrack);
+        sprite->drawString("88 88", SPRITE_WIDTH, clockBottom);
+        const uint16_t colorRemaining = farbe(Rolle::UhrTimerZahl);
+        sprite->setTextColor(colorRemaining);
+        sprite->drawString(remainingBuffer, SPRITE_WIDTH, clockBottom);
+
+        // Den Doppelpunkt zeichnet der Code selbst, weil Font7 seine beiden Punkte in halber Größe ungleich verkleinert
+        const int colonX = timerX + sprite->textWidth("88") + NL::Clock::TIMER_COLON_X;
+        sprite->fillRect(colonX, timerTop + NL::Clock::TIMER_COLON_Y0, NL::Clock::TIMER_COLON_SIZE, NL::Clock::TIMER_COLON_SIZE, colorRemaining);
+        sprite->fillRect(colonX, timerTop + NL::Clock::TIMER_COLON_Y1, NL::Clock::TIMER_COLON_SIZE, NL::Clock::TIMER_COLON_SIZE, colorRemaining);
     }
 
     present(*sprite, x, y);
@@ -873,7 +866,7 @@ void SdPlayer::drawClock()
     if (m_visualizer->mode() == VisMode::VIS_GONIO)
         drawAnalogClock(&m_analogClock, m_lastDrawnSecond, NL::Clock::ANALOG_X, NL::Clock::ANALOG_Y, minutes, seconds);
     else
-        drawDigitalClock(&m_digitalClock, m_lastDrawnSecond, NL::Clock::DIGITAL_X, NL::Clock::DIGITAL_Y, minutes, seconds);
+        drawDigitalClock(&m_digitalClock, m_lastDrawnSecond, NL::Clock::DIGITAL_X, NL::Clock::DIGITAL_Y, minutes, seconds, static_cast<int>(m_sleep.totalSeconds()));
     drawBattery(fresh);
 }
 

@@ -436,8 +436,8 @@ private:
     void drawBattery(bool fresh);
     /** @brief Zeichnet die analoge Uhr für den Goniometermodus. */
     void drawAnalogClock(UiCanvas *sprite, int &last, int32_t x, int32_t y, int minutes, int seconds);
-    /** @brief Zeichnet die Digitaluhr für die übrigen Visualizermodi. */
-    void drawDigitalClock(UiCanvas *sprite, int &last, int32_t x, int32_t y, int minutes, int seconds);
+    /** @brief Zeichnet die Digitaluhr für die übrigen Visualizermodi, bei laufendem Sleep-Timer rechts daneben einen Balken und darunter die Restzeit. @param timerTotalSeconds Gewählte Dauer des Timers in Sekunden, sie entspricht dem vollen Balken. */
+    void drawDigitalClock(UiCanvas *sprite, int &last, int32_t x, int32_t y, int minutes, int seconds, int timerTotalSeconds);
     /** @brief Öffnet die Löschbestätigung oder den Schlafdialog. */
     void openDialog(Hit hit);
 };

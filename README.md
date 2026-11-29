@@ -12,7 +12,7 @@ RetroRadioTab5 ist eine Teilportierung von [RetroRadio](https://github.com/DIYLA
 
 | Thema | Anleitung |
 | --- | --- |
-| Installieren | [Windows, Linux und macOS mit VS Code/PlatformIO](docs/RetroRadioTab5-Ersteinrichtung.md), [PDF herunterladen](docs/RetroRadioTab5-Ersteinrichtung.pdf) |
+| Installieren | [Fertige Firmware im Browser aufspielen (Web-Flasher)](https://diylab-de.github.io/RetroRadioTab5/), oder selbst bauen: [Windows, Linux und macOS mit VS Code/PlatformIO](docs/RetroRadioTab5-Ersteinrichtung.md), [PDF herunterladen](docs/RetroRadioTab5-Ersteinrichtung.pdf) |
 | Benutzen | [Gerätebedienung](docs/Bedienung.md), [Radio und SD-Player](docs/Radio-und-Musik.md), [Weboberfläche und FTP](docs/Weboberfläche.md) |
 | Erweitern | [Bluetooth-Sender mit optischem Ausgang und UKW-Modulator](docs/Bluetooth-Sender.md), [Verdrahtungsplan als PDF](docs/hardware/pläne/RetroRadioTab5-Verdrahtungsplan.pdf) |
 | Fehler finden | [Fehlerhilfe](docs/Fehlerhilfe.md) |
@@ -75,7 +75,7 @@ M5Stack hat Display und Touch des Tab5 seit dem Marktstart zweimal gewechselt. L
 | Ab 14.10.2025 | ST7123 | Im Displaytreiber, I2C-Adresse 0x55 | Display und Touch in einem Baustein | Bild, Touch, Drehung, WLAN und Radio geprüft |
 | Ab 28.04.2026 | ST7121 | ST7123-kompatibel, I2C-Adresse 0x55 | Neuer Displaytreiber, anderer Bildtakt | Bild, Touch, Drehung, WLAN und Radio mit Ton geprüft |
 
-Es gibt nur eine Firmware für alle drei Ausführungen. Entscheidend ist außerdem die Chiprevision des ESP32-P4. RetroRadioTab5 ist für die Revisionen 0.x bis 1.x gebaut, alle drei geprüften Geräte haben Revision 1.0 oder 1.3. Ein Tab5 mit ESP32-P4 ab Revision 3.0 wird **nicht unterstützt**. Du musst die Revision nicht selbst herausfinden: Der Upload liest sie vor dem Schreiben aus und bricht bei einer unpassenden Revision ab, ohne etwas zu verändern.
+Es gibt nur eine Firmware für alle drei Ausführungen. Entscheidend ist außerdem die Chiprevision des ESP32-P4. RetroRadioTab5 ist für die Revisionen 0.x bis 1.x gebaut, alle drei geprüften Geräte haben Revision 1.0 oder 1.3. Ein Tab5 mit ESP32-P4 ab Revision 3.0 wird **nicht unterstützt**. Du musst die Revision nicht selbst herausfinden: Web-Flasher und Upload lesen sie vor dem Schreiben aus und brechen bei einer unpassenden Revision ab, ohne etwas zu verändern.
 
 ### Ein Programm für alle Ausführungen
 
@@ -114,7 +114,7 @@ Die Versionsnummer steht in der Firmware fest und ändert sich nur mit einem Rel
 
 Der RetroRadioTab5-Quellcode steht wie RetroRadio unter der [GPL-3.0](LICENSE). Enthaltene Bibliotheken, Schriften, Symbole und Bilder haben eigene Herkunfts- und Lizenzvermerke, die Übersicht steht in [LIZENZEN.md](docs/LIZENZEN.md).
 
-Ein besonderer Dank geht an **Semir** aus dem RBF (Radio-Bastler-Forum). Er hat die UKW-Modulator-Baugruppe mit RDS bereitgestellt.
+Ein besonderer Dank geht an **Semir** aus dem RBF (Radio-Bastler-Forum). Er hat die UKW-Modulator-Baugruppe mit RDS bereitgestellt und eine Adapterplatine für das Tab5 entworfen, die Bluetooth-Sender, optischen Ausgang und UKW-Modulator auf einer Platine vereint.
 
 Danke an Wolle alias schreibfaul1 für ESP32-audioI2S als Grundlage der Audio-Bibliothek `audio-lite`, an N. Waldt für den EM34-Emulator, an dem sich die Optik der Abstimmröhren orientiert, an Phil Schatzmann für die Bibliothek ESP32-A2DP und an das Projekt Phosphor Icons für die verwendeten Symbole.
 

@@ -24,6 +24,8 @@ namespace
     constexpr int16_t FullMilliamps = 100;                                 ///< Darunter ist der Ladestrom versiegt
     constexpr float FollowSlow = 1.0f / 900.0f, FollowFast = 1.0f / 60.0f; ///< Anteil je Messung, mit dem die Ruhespannung den Zähler im Akkubetrieb nachführt
     constexpr float FollowFastBelow = 15.0f;                               ///< Unter diesem Stand laut Spannung gilt der schnelle Anteil, damit die Warnung rechtzeitig kommt
+    constexpr uint16_t EmptyMillivolts = 6400;                             ///< Bis zu dieser geglätteten Ruhespannung gilt der Akku als leer, der unterste Stützpunkt der Ruhespannungskurve
+    constexpr uint8_t EmptyConfirm = 30;                                   ///< So viele Messungen in Folge muss die Ruhespannung im Akkubetrieb dort liegen. Einzelne Fehlmessungen drücken sie nur für wenige Messungen darunter
     constexpr uint8_t SettleSamples = 4;                                   ///< Messungen nach einem Wechsel der Stromquelle bis zur Auswertung des Innenwiderstands
     constexpr float MinStepMilliamps = 400.0f;                             ///< Kleinster Stromsprung, aus dem sich der Innenwiderstand rechnen lässt
 
@@ -81,7 +83,8 @@ void Tab5Battery::Monitor::feed(const Sample &sample)
             ++toggles;
     }
     const uint16_t spread = high - low;
-    const bool candidate = m_count >= Confirm && sample.millivolts >= MinMillivolts && sample.millivolts <= MaxMillivolts && spread <= MaxSpread && toggles <= MaxToggles;
+    // Erst das volle Fenster urteilt. Ohne Akku steht die Leitung am ST7121 rund 12 s oben, ein halbes Fenster nach dem Start sähe dann wie ein ruhiger Akku aus.
+    const bool candidate = m_count == Window && sample.millivolts >= MinMillivolts && sample.millivolts <= MaxMillivolts && spread <= MaxSpread && toggles <= MaxToggles;
     if (candidate == m_present)
         m_streak = 0;
     else if (++m_streak >= Confirm)
@@ -110,6 +113,7 @@ void Tab5Battery::Monitor::feed(const Sample &sample)
     m_status.chargedMah = static_cast<uint16_t>(std::min(65535L, lroundf(m_chargedMah)));
     m_status.full = m_full;
     m_status.learning = m_learning;
+    m_status.empty = m_present && m_empty;
     m_status.calibration = m_calibration;
     if (m_demo)
     {
@@ -192,9 +196,13 @@ void Tab5Battery::Monitor::track(const Sample &sample, bool flipped)
     {
         ++m_batterySeconds;
         m_level += (byVoltage - m_level) * (byVoltage < FollowFastBelow ? FollowFast : FollowSlow);
+        m_emptyStreak = m_smooth <= EmptyMillivolts ? std::min<uint8_t>(m_emptyStreak + 1, EmptyConfirm) : 0;
+        m_empty = m_empty || m_emptyStreak >= EmptyConfirm;
     }
     else
     {
+        m_empty = false;
+        m_emptyStreak = 0;
         if (amps > 0.0f)
             m_chargedMah += amps / 3600.0f;
         const bool idle = sample.milliamps < FullMilliamps;
@@ -232,9 +240,9 @@ void Tab5Battery::Monitor::track(const Sample &sample, bool flipped)
 
 void Tab5Battery::Monitor::forget()
 {
-    m_external = m_haveLevel = m_havePercent = m_full = m_learning = false;
+    m_external = m_haveLevel = m_havePercent = m_full = m_learning = m_empty = false;
     m_smooth = m_level = m_chargedMah = m_startLevel = 0.0f;
-    m_percent = 0;
+    m_percent = m_emptyStreak = 0;
     m_fullStreak = m_idleStreak = 0;
     m_batterySeconds = 0;
     m_settle = 0;

@@ -129,6 +129,12 @@ public:
      */
     void getRemainingTime(int &minutes, int &seconds) const;
 
+    /**
+     * @brief Gibt die gewählte Gesamtdauer des laufenden Sleep-Timers zurück
+     * @return Dauer in Sekunden, 0 ohne laufenden Timer
+     */
+    uint32_t totalSeconds() const;
+
     /** @brief Beendet Dialog und laufenden Countdown ohne Auswahl- oder Ablaufcallback. */
     void cancel()
     {

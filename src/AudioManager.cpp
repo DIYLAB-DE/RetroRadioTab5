@@ -821,8 +821,6 @@ void AudioManager::radioTask(void *context)
     manager.init(audio);
     audio.setVolumeSteps(100);
     audio.setVolume(0);
-    bool mono = true;
-    audio.forceMono(mono);
     audio.setConnectionTimeout(2000, 5000);
     audio.settings.DMA_DESC_NUM = I2sDmaDescriptors;
     audio.settings.DMA_FRAME_NUM = I2sDmaFrames;
@@ -922,7 +920,8 @@ void AudioManager::radioTask(void *context)
             if (balance != manager.m_balance.load())
             {
                 balance = manager.m_balance.load();
-                audio.setBalance(balance / 16.0f);
+                // audio-lite nimmt die Balance in dB: Der Betrag dämpft den Kanal der Gegenseite
+                audio.setBalance(balance);
             }
             Tuning tuning;
             portENTER_CRITICAL(&manager.m_tuningLock);
@@ -932,12 +931,6 @@ void AudioManager::radioTask(void *context)
             bool toneChanged = !tuningApplied || tuning.low != appliedTuning.low || tuning.mid != appliedTuning.mid || tuning.high != appliedTuning.high || tuning.loudness != appliedTuning.loudness || toneVolume != loudnessVolume;
             if (!tuningApplied || tuning.width != appliedTuning.width)
                 audio.setStereoWidth(tuning.width);
-            // Der einzelne eingebaute Lautsprecher bekommt beide Kanäle gemischt, die Buchse Stereo.
-            if (mono == manager.m_stereoOutput.load())
-            {
-                mono = !mono;
-                audio.forceMono(mono);
-            }
             for (int i = 0; i < 3; ++i)
                 if (tone[i] != manager.m_tone[i].load())
                 {
@@ -956,7 +949,10 @@ void AudioManager::radioTask(void *context)
                     return value < -12.0f ? -12.0f : value > 12.0f ? 12.0f
                                                                    : value;
                 };
-                audio.setTone(clamp(tone[0] + 8.0f * factor), clamp(tone[1]), clamp(tone[2] + 3.0f * factor));
+                const float low = clamp(tone[0] + 8.0f * factor), mid = clamp(tone[1]), high = clamp(tone[2] + 3.0f * factor);
+                audio.setTone(low, mid, high);
+                // audio-lite senkt den Tonstrom bei vollem Softwarepegel um die größte Anhebung. Der UI-Task gleicht das in der Dämpfung des DAC aus.
+                manager.m_toneBoost.store(static_cast<uint8_t>(lroundf(2.0f * std::max({0.0f, low, mid, high}))));
                 toneVolume = loudnessVolume;
             }
             appliedTuning = tuning;

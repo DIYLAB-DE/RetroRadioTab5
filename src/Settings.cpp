@@ -251,6 +251,13 @@ namespace
     constexpr uint32_t BT_CONNECT_TIMEOUT_MS = 25000; ///< Der Pico meldet einen Verbindungsversuch spätestens nach rund 20 s als gescheitert
     constexpr int16_t BT_RSSI_UNKNOWN = -100;         ///< Signalstärke in der Geräteliste, wenn die Suche keine lieferte. Erscheint als 0 %
 
+    // UKW-Seite: Halten von Frequenz - und +
+    constexpr uint32_t REPEAT_DELAY_MS = 450;       ///< Haltezeit bis zum ersten wiederholten Schritt. Ein gewöhnlicher Tipp ist kürzer und bleibt ein einzelner Schritt
+    constexpr uint32_t REPEAT_SLOW_MS = 150;        ///< Abstand der langsamen Wiederholungen
+    constexpr uint32_t REPEAT_FAST_AFTER_MS = 2000; ///< Ab dieser Haltezeit folgen die Schritte schnell
+    constexpr uint32_t REPEAT_FAST_MS = 40;         ///< Abstand der schnellen Wiederholungen: 2,5 MHz je Sekunde, das ganze Band in rund 10 s
+    constexpr int32_t REPEAT_MAX_STEPS = 5;         ///< So viele fällige Schritte fasst ein Bild höchstens zusammen. Die Seite zeichnet rund 130 ms, das sind drei bis vier schnelle Schritte
+
     /** @brief Spalten des Schrittgeberblocks der Zeitseite in Konfigurationsreihenfolge. */
     enum
     {
@@ -1797,7 +1804,7 @@ void Settings::drawPanelUkw(UiCanvas *spr)
             snprintf(rate, sizeof(rate), ot(OKey::UKW_RATE_FMT), static_cast<unsigned long>(ukw.rate));
         else
             snprintf(rate, sizeof(rate), "%s", ot(OKey::UKW_RATE_BAD));
-        snprintf(modulator, sizeof(modulator), "%s, %s, %s", ukw.chip, ot(strcmp(ukw.chip, "QN8007") == 0 ? OKey::UKW_RDS_YES : OKey::UKW_RDS_NO), rate);
+        snprintf(modulator, sizeof(modulator), "%s, %s, %s", ukw.chip, ot(BtProtocol::ukwHasRds(ukw.chip) ? OKey::UKW_RDS_YES : OKey::UKW_RDS_NO), rate);
     }
     drawLabelField(spr, hostnameFieldRect(), ot(OKey::UKW_MODULATOR_LABEL), modulator);
 }
@@ -2986,7 +2993,6 @@ void Settings::drawPanelInfo(UiCanvas *spr)
     spr->setClipRect(i2cX, i2cY, i2cW, ROW_H);
     spr->drawString(i2cBuf, i2cX, i2cY + ROW_H / 2);
     spr->clearClipRect();
-    spr->fillRect(CONTENT_X + ROW_PAD_X, i2cY + ROW_H - LINE, CONTENT_W - 2 * ROW_PAD_X, LINE, trenner);
 
     spr->unloadFont();
 }
@@ -3243,11 +3249,40 @@ void Settings::update(uint32_t now)
     }
     if (m_pendingType == RequestType::BtConnect && now - m_operationStart > BT_CONNECT_TIMEOUT_MS)
         finishBtConnect(false, tr(SettingsKey::Timeout));
+    serviceRepeat(now);
     if (m_dirty)
     {
         draw();
         m_dirty = m_footerOnly = m_modalOnly = false;
     }
+}
+
+void Settings::serviceRepeat(uint32_t now)
+{
+    if (m_repeatId < 0)
+        return;
+    const bool up = m_repeatId == UkwFreqPlus;
+    if (m_touchOwner != 1 || m_modal != Modal::None || m_pendingId || hit(m_repeatX, m_repeatY) != m_repeatId || m_draft.ukwKhz == (up ? UkwMaxKhz : UkwMinKhz))
+    {
+        m_repeatId = -1;
+        return;
+    }
+    if (static_cast<int32_t>(now - m_repeatAt) < 0)
+        return;
+    // Eine volle Auftragswarteschlange meldete preview() als Dialog. Der Schritt wartet stattdessen ohne Rückstand, bis die Vorschau von vorher abgeholt ist.
+    if (m_queueCount == QueueSize)
+    {
+        m_repeatAt = now;
+        return;
+    }
+    // Zeichnet die Seite länger als der Abstand, holt dieser Durchlauf die inzwischen fälligen Schritte in einem Zug nach. Das Tempo hängt so nicht an der Zeichenzeit.
+    const uint32_t interval = now - m_repeatSince >= REPEAT_FAST_AFTER_MS ? REPEAT_FAST_MS : REPEAT_SLOW_MS;
+    const uint32_t due = 1 + (now - m_repeatAt) / interval;
+    const int32_t steps = static_cast<int32_t>(std::min<uint32_t>(due, static_cast<uint32_t>(REPEAT_MAX_STEPS)));
+    m_repeatAt = due > static_cast<uint32_t>(REPEAT_MAX_STEPS) ? now + interval : m_repeatAt + due * interval;
+    m_draft.ukwKhz = static_cast<uint32_t>(std::clamp<int32_t>(static_cast<int32_t>(m_draft.ukwKhz) + (up ? steps : -steps) * static_cast<int32_t>(UkwStepKhz), static_cast<int32_t>(UkwMinKhz), static_cast<int32_t>(UkwMaxKhz)));
+    preview(RequestType::PreviewUkw);
+    edited();
 }
 
 uint32_t Settings::panelFields() const
@@ -4350,6 +4385,8 @@ void Settings::activate(int id)
 
 bool Settings::touch(Phase phase, int x, int y)
 {
+    if (phase == Phase::Release || phase == Phase::Cancel)
+        m_repeatId = -1;
     if (!m_visible || !m_ready)
         return false;
     const bool inside = x >= 0 && x < SCREEN_W && y >= 0 && y < SCREEN_H;
@@ -4481,9 +4518,23 @@ bool Settings::touch(Phase phase, int x, int y)
             activate(id);
             if (m_modal != Modal::None)
                 m_touchOwner = -1;
+            else if (id == UkwFreqMinus || id == UkwFreqPlus)
+            {
+                m_repeatId = id;
+                m_repeatX = x;
+                m_repeatY = y;
+                m_repeatSince = m_now;
+                m_repeatAt = m_now + REPEAT_DELAY_MS;
+            }
         }
         else if (id == HomeAction)
             invalidateFooter();
+    }
+    else if (phase == Phase::Move && m_repeatId >= 0)
+    {
+        // serviceRepeat() beendet die Wiederholung, sobald der Kontakt den Button verlassen hat.
+        m_repeatX = x;
+        m_repeatY = y;
     }
     else if (phase == Phase::Release)
     {

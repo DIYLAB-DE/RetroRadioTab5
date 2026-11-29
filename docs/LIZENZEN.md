@@ -21,10 +21,11 @@ Der RetroRadioTab5-Quellcode steht wie RetroRadio unter der **GNU GPL Version 3*
 | Arduino-ESP32 3.3.7 | Espressif und Mitwirkende, LGPL-2.1-or-later, weitere Bestandteile mit eigenen Vermerken | [LGPL-2.1](lizenzen/LGPL-2.1.txt), [Arduino-ESP32](https://github.com/espressif/arduino-esp32) |
 | ESP-IDF | Espressif und Mitwirkende, überwiegend Apache-2.0, darunter auch der HTTP-Server und cJSON mit eigenen Vermerken | [Apache-2.0](lizenzen/Apache-2.0.txt), [ESP-IDF](https://github.com/espressif/esp-idf) |
 | ESP32-A2DP 1.8.11 | Phil Schatzmann, Apache-2.0, nur in der Firmware des Bluetooth-Senders | [Apache-2.0](lizenzen/Apache-2.0.txt), [ESP32-A2DP](https://github.com/pschatzmann/ESP32-A2DP) |
+| Web-Flasher unter `webflasher/` | Seite und Ablauf von DIYLAB-DE, GPL-3.0. Enthält unverändert esptool-js 0.7.1 von Espressif Systems (Apache-2.0) mit der Kompression pako 2.1.0 von Vitaly Puzrin und Andrei Tuputcyn (MIT, mit Teilen von zlib) | [Herkunft](../webflasher/esptool-js/README.md), [Apache-2.0](../webflasher/esptool-js/LICENSE), [pako](../webflasher/esptool-js/pako-LICENSE) |
 
 Die PlatformIO-Abhängigkeiten werden anhand der Projektkonfiguration in fester Version bezogen. Ihre Lizenztexte liegen den von PlatformIO geladenen Paketen bei. Weitere Bedingungen eingebundener Framework-Komponenten bleiben erhalten.
 
-Die Firmware des Bluetooth-Senders unter `bt-sender/` gehört zum Projekt und steht ebenfalls unter der GPL-3.0. Den Treiber für den UKW-Modulator QN8007 hat das Projekt selbst nach dem Datenblatt geschrieben, er enthält keinen fremden Quelltext.
+Die Firmware des Bluetooth-Senders unter `bt-sender/` gehört zum Projekt und steht ebenfalls unter der GPL-3.0. Den Treiber für die UKW-Modulatoren der Reihe QN8006/QN8007 hat das Projekt selbst nach den Datenblättern geschrieben, er enthält keinen fremden Quelltext.
 
 ### Helix-Herkunft
 

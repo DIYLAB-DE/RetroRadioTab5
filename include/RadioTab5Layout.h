@@ -165,6 +165,12 @@ namespace RadioTab5Layout
         constexpr int ANALOG_X = Visual::X + 570;  ///< Original 721, im Goniometermodus
         constexpr int ANALOG_Y = Visual::Y;        ///< Original 354
         constexpr int ANALOG_SIZE = 105;           ///< Original 70
+        constexpr int TIMER_BAR_H = 7;             ///< Stärke des Restzeitbalkens rechts neben den Ziffern der Digitaluhr, wie das Kreissegment der Analoguhr (Original 4,5). Balken und Restzeit darunter sind ohne Vorbild im Original, das einen Ring mit Minuten und Sekunden in den Ecken zeichnet
+        constexpr float TIMER_TEXT_SIZE = 0.5f;    ///< Textgröße der Restzeit MM:SS in Font7, halbe Höhe der Uhrziffern
+        constexpr int TIMER_COLON_SIZE = 3;        ///< Kantenlänge der beiden Punkte im Doppelpunkt der Restzeit, halbe Punktgröße von Font7 aufgerundet
+        constexpr int TIMER_COLON_X = 1;           ///< Abstand der Punkte vom linken Rand der Doppelpunktstelle
+        constexpr int TIMER_COLON_Y0 = 6;          ///< Oberer Punkt ab Oberkante der Restzeit
+        constexpr int TIMER_COLON_Y1 = 14;         ///< Unterer Punkt ab Oberkante der Restzeit, beide Punkte liegen gleich weit von der Ziffernmitte
     }
 
     /** @brief Akkusymbol hochkant in der Zeile der Buttons, nur mit erkanntem Akku. Ohne Vorbild im Original. */
@@ -174,7 +180,7 @@ namespace RadioTab5Layout
         constexpr int H = Buttons::H;                           ///< 67, so hoch wie ein Button
         constexpr int X = Buttons::X0 - Buttons::GAP - W;       ///< 838, links neben dem Favoriten-Button im Abstand der Buttons untereinander
         constexpr int Y = Buttons::Y;                           ///< 653
-        constexpr int CLOCK_INSET = Clock::DIGITAL_X + Clock::DIGITAL_W + 10 - X; ///< 9, mit Akku rücken Ring und Restzeit des Sleep-Timers im Uhrsprite so weit nach links, dass bis zum Symbol 10 frei bleiben wie ohne Akku bis zum ersten Button
+        constexpr int CLOCK_INSET = Clock::DIGITAL_X + Clock::DIGITAL_W + 10 - X; ///< 9, mit Akku rücken Balken und Restzeit des Sleep-Timers im Uhrsprite so weit nach links, dass bis zum Symbol 10 frei bleiben wie ohne Akku bis zum ersten Button
         constexpr int GONIO_LEFT = Visual::X + 246;             ///< 837, rechte Kante der Pegelsäulen des Goniometers (Original 505)
         constexpr int GONIO_X = (GONIO_LEFT + Buttons::X0 - W) / 2; ///< 845, im Goniometermodus mittig zwischen Pegelsäulen und erstem Button des Radios, je 8 Abstand
         static_assert(Clock::DIGITAL_X + Clock::DIGITAL_W <= X && GONIO_X + W < Buttons::X0, "Akkusymbol muss zwischen Digitaluhr und erstem Button liegen");

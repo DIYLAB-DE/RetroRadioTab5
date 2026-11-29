@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <cstring>
 
-/** @brief UKW-Modulator QN8007 (Quintic) am I2C des Pico: Registerwerte nach Datenblatt, RDS-Gruppenbildung und eine nicht blockierende Zustandsmaschine über eine Busschnittstelle, ohne Hardwarezugriff und per Hosttest geprüft. Der Ton kommt direkt vom I2S des Tab5 an J2 der Baugruppe (32-Bit-Slots, Philips). Der Pico stellt nur Frequenz, Leistung, Rate, Stumm und RDS ein. Anschlüsse und Protokoll in bt-sender/README.md, Verdrahtung in docs/Bluetooth-Sender.md. */
+/** @brief UKW-Modulator der Reihe QN8006/QN8007 (Quintic) am I2C des Pico: Erkennung über die Tabelle Chips, Registerwerte nach Datenblatt, RDS-Gruppenbildung und eine nicht blockierende Zustandsmaschine über eine Busschnittstelle, ohne Hardwarezugriff und per Hosttest geprüft. Der Ton kommt direkt vom I2S des Tab5 an J2 der Baugruppe (32-Bit-Slots, Philips). Der Pico stellt nur Frequenz, Leistung, Rate, Stumm und RDS ein. Anschlüsse und Protokoll in bt-sender/README.md, Verdrahtung in docs/Bluetooth-Sender.md. */
 namespace BtFm
 {
     constexpr uint8_t Addresses[] = {0x2B, 0x2C, 0x2A};   ///< I2C-Adressen, die der Start der Reihe nach antestet: Vorgabe des Datenblatts bei SEB Low (0101011), die Adresse eines vorhandenen Treibers der Baugruppe, die Registervorgabe bei SEB High
@@ -26,8 +26,11 @@ namespace BtFm
     constexpr uint32_t RdsPollMs = 20;                     ///< Abstand der STATUS2-Abfragen, ob der Chip die Gruppe übernommen hat. Eine Gruppe dauert 87,6 ms
     constexpr uint32_t RdsTimeoutMs = 500;                 ///< Ohne Übernahme in dieser Zeit gilt die Gruppe als verloren, die nächste folgt
     constexpr uint8_t MaxBusErrors = 3;                    ///< So viele Busfehler hintereinander gelten als verschwundener Modulator
+    constexpr uint8_t ScanFirst = 0x08;                    ///< Erste Adresse der Busabfrage nach erfolgloser Suche, darunter liegen reservierte Adressen
+    constexpr uint8_t ScanLast = 0x77;                     ///< Letzte Adresse der Busabfrage, darüber liegen reservierte Adressen
+    constexpr size_t ScanListed = 8;                       ///< So viele antwortende Adressen nennt die Logzeile der Busabfrage
 
-    /** @brief Nutzerregister laut Datenblatt (Tabelle 13). */
+    /** @brief Nutzerregister fürs Senden laut Datenblatt (QN8007: Tabelle 13, QN8006: Tabelle 16), bei allen Chips der Tabelle Chips mit derselben Belegung. */
     enum Reg : uint8_t
     {
         System1 = 0x00,   ///< TXREQ, CHSC, STNBY, TXI2S, RDSEN, CCA_CH_DIS
@@ -35,7 +38,7 @@ namespace BtFm
         AnaCtl1 = 0x03,   ///< MUTE_EN, I2S_SCKINV, RSTB_BB, ANT_SEL, XSEL
         RegVga = 0x04,    ///< RIN (analoge Eingangsimpedanz), XCSEL (Lastkapazität des Quarzes)
         Cid1 = 0x05,      ///< Produktfamilie und kleine Revision
-        Cid2 = 0x06,      ///< CID3 Produkt (0001 QN8007, 0101 QN8007L), CID4 große Revision
+        Cid2 = 0x06,      ///< CID3 Produkt in Bits 7:4 (Tabelle Chips), CID4 große Revision in Bits 3:0
         I2s = 0x07,       ///< Wortbreite, Rate, Master/Slave, Format
         Ch = 0x08,        ///< Kanal Bits 7:0
         ChStep = 0x0B,    ///< Suchlaufraster, Grenzen und Kanal Bits 9:8
@@ -44,7 +47,7 @@ namespace BtFm
         Rds0 = 0x10,      ///< Erstes der acht RDS-Datenbytes 10h bis 17h
         RdsFdev = 0x18,   ///< RDS-Hub, 0,35 kHz je Stufe
         Status1 = 0x1A,   ///< I2S-Über- und Unterlauf, Eingangsübersteuerung
-        Status2 = 0x1B,   ///< RDS_RXTXUPD in Bit 7
+        Status2 = 0x1B,   ///< RDS_RXTXUPD in Bit 7. Im Datenblatt des QN8006 heißt das Register STATUS3
         PagCal = 0x5A     ///< PAG_DIS, IPOW, PAGAIN
     };
 
@@ -70,17 +73,31 @@ namespace BtFm
     constexpr uint8_t PilotGain = 9;           ///< GAIN_TXPLT 1001: Pilothub 9 % von 75 kHz
     constexpr uint8_t I2sClearFlags = 0xC0;    ///< I2SUNDFL_CLR und I2SOVFL_CLR, nach dem Setzen wieder löschen
     constexpr uint8_t RdsDeviation = 8;        ///< RDSFDEV: 8 x 0,35 kHz = 2,8 kHz. Die Vorgabe 6 (2,1 kHz) reicht manchen Empfängern nicht
-    constexpr uint8_t RdsFdevReserved = 0x80;  ///< Bit 7 von RDSFDEV ist reserviert und steht in der Vorgabe auf 1
+    constexpr uint8_t RdsFdevReserved = 0x80;  ///< Bit 7 von RDSFDEV steht in der Vorgabe auf 1 und bleibt so: beim QN8007 reserviert, beim QN8006 RDS_ONLY für den Empfang
     constexpr uint8_t PagDisable = 0x40;       ///< PAG_DIS: Leistung aus IPOW und PAGAIN statt aus der Kalibrierung, IPOW 00 sind 4 mA
     constexpr uint8_t Status2RdsUpdated = 0x80; ///< RDS_RXTXUPD: kippt, sobald der Chip die acht Bytes übernommen hat
 
-    /** @brief Erkannter Chip. */
+    /** @brief Erkannter Chip der Reihe QN8006/QN8007. */
     enum class Chip : uint8_t
     {
         None,    ///< Kein Modulator oder unbekannte Kennung
-        Qn8007,  ///< CID3 0001: mit RDS
-        Qn8007L  ///< CID3 0101: ohne RDS
+        Qn8007,  ///< Sender mit RDS
+        Qn8006,  ///< Sender und Empfänger mit RDS
+        Qn8007L, ///< Sender ohne RDS
+        Qn8006L  ///< Sender und Empfänger ohne RDS
     };
+
+    /** @brief Ein Chip der Reihe: Kennung, Name und RDS-Fähigkeit. */
+    struct ChipInfo
+    {
+        Chip chip;        ///< Chip
+        uint8_t id;       ///< CID3, die Bits 7:4 von CID2 (Register 06h)
+        const char *name; ///< Name für Protokoll und Log, höchstens sieben Zeichen. Ein „L“ am Ende heißt ohne RDS, daran erkennt es das Tab5 (BtProtocol::ukwHasRds)
+        bool rds;         ///< Sendet RDS
+    };
+
+    constexpr ChipInfo Chips[] = {{Chip::Qn8007, 0x1, "QN8007", true}, {Chip::Qn8006, 0x3, "QN8006", true}, {Chip::Qn8007L, 0x5, "QN8007L", false}, {Chip::Qn8006L, 0x7, "QN8006L", false}}; ///< Chips, die der Treiber ansteuert. Kennungen aus den Datenblättern QN8007B/8007LB Rev 2.09 (CID2) und QN8006/8006LB Rev 2.07 (CIDR2). Die Register fürs Senden sind bei allen vier dieselben. Jede andere Kennung bleibt unangetastet
+    constexpr size_t ChipCount = sizeof(Chips) / sizeof(Chips[0]);                                                                                                                             ///< Anzahl der Chips der Tabelle
 
     /** @brief Zustand des Modulators, wie die UKW-Zeile ihn meldet. */
     enum class State : uint8_t
@@ -92,25 +109,75 @@ namespace BtFm
         On         ///< AN oder STUMM: sendet
     };
 
-    /** @brief Chip aus CID2 (Register 06h), Bits 7:4. */
+    /** @brief Antwort auf eine Adressabfrage ohne Daten. */
+    enum class Presence : uint8_t
+    {
+        Answer, ///< Die Adresse wurde bestätigt
+        Silent, ///< Niemand bestätigt die Adresse
+        Fault   ///< Die Abfrage kam nicht zustande, etwa weil eine Leitung dauerhaft auf Low liegt
+    };
+
+    /** @brief Schritt, an dem ein Buszugriff scheiterte, für das Log. */
+    enum class Fault : uint8_t
+    {
+        None,     ///< Der letzte Zugriff gelang
+        Closed,   ///< Der Bus ist nicht eingerichtet oder die gewählte Adresse hat nicht geantwortet
+        Lines,    ///< SDA oder SCL lag vor dem Start auf Low
+        Address,  ///< Das Adressbyte blieb ohne Bestätigung
+        Register, ///< Die Registernummer blieb ohne Bestätigung
+        Data      ///< Ein Datenbyte blieb ohne Bestätigung
+    };
+
+    /** @brief Fehlerschritt als Text für das Log. */
+    inline const char *name(Fault fault)
+    {
+        switch (fault)
+        {
+        case Fault::Closed:
+            return "Bus nicht bereit";
+        case Fault::Lines:
+            return "Leitung auf Low";
+        case Fault::Address:
+            return "Adresse nicht bestätigt";
+        case Fault::Register:
+            return "Register nicht bestätigt";
+        case Fault::Data:
+            return "Daten nicht bestätigt";
+        default:
+            return "kein Fehler";
+        }
+    }
+
+    /** @brief Zeile der Tabelle Chips zu einem Chip. @return nullptr für None. */
+    inline const ChipInfo *info(Chip chip)
+    {
+        for (const ChipInfo &entry : Chips)
+            if (entry.chip == chip)
+                return &entry;
+        return nullptr;
+    }
+
+    /** @brief Chip aus CID2 (Register 06h), Bits 7:4. @return None bei einer Kennung außerhalb der Tabelle Chips. */
     inline Chip chipFromCid2(uint8_t cid2)
     {
-        switch (cid2 >> 4)
-        {
-        case 1:
-            return Chip::Qn8007;
-        case 5:
-            return Chip::Qn8007L;
-        default:
-            return Chip::None;
-        }
+        for (const ChipInfo &entry : Chips)
+            if (entry.id == cid2 >> 4)
+                return entry.chip;
+        return Chip::None;
     }
 
     /** @brief Name des Chips für Protokoll und Log, „-“ ohne Modulator. */
     inline const char *name(Chip chip)
     {
-        return chip == Chip::Qn8007 ? "QN8007" : chip == Chip::Qn8007L ? "QN8007L"
-                                                                       : "-";
+        const ChipInfo *entry = info(chip);
+        return entry ? entry->name : "-";
+    }
+
+    /** @brief Der Chip sendet RDS. @return false ohne Modulator. */
+    inline bool hasRds(Chip chip)
+    {
+        const ChipInfo *entry = info(chip);
+        return entry && entry->rds;
     }
 
     /** @brief Frequenz im Band und im 50-kHz-Raster. */
@@ -427,7 +494,148 @@ namespace BtFm
         bool m_rtTurn = false;                                            ///< Die nächste Gruppe ist 2A
     };
 
-    /** @brief Zugriff auf den I2C-Bus. Auf dem Pico über den I2C-Master-Treiber von ESP-IDF (FmBus in main.cpp, select() prüft die Adresse dort still), im Hosttest eine Attrappe. Jeder Aufruf überträgt eine kurze Nachricht und kehrt sofort zurück. */
+    constexpr uint32_t MjdUnixEpoch = 40587;      ///< Modifiziertes Julianisches Datum des 1.1.1970, die Gruppe 4A zählt Tage in UTC ab dem 17.11.1858
+    constexpr uint32_t MinClockUtc = 1704067200;  ///< 1.1.2024 0:00 UTC: frühere Zeiten gelten als nicht gestellt, wie beim Tab5 (BtProtocol::MinClockUtc)
+    constexpr uint8_t MaxHalfHours = 31;          ///< Größter Ortszeitversatz der Gruppe 4A: fünf Bit halbe Stunden, also 15,5 h
+    constexpr uint32_t ClockLeadMs = 240;         ///< Übergabe einer Gruppe 4A so lange vor dem Minutenwechsel: Der Chip sendet sie nach der laufenden Gruppe (Pufferwechsel), ihr Ende liegt dann rund 165 ms nach der Übergabe. Dazu ein halber Gruppenabstand und die Verspätung der Zeit vom Tab5 (bis rund 60 ms). IEC 62106 verlangt das Ende der Gruppe binnen ±0,1 s am Minutenwechsel
+    constexpr uint32_t ClockLateMs = 500;         ///< Verpasst der Pico den Zeitpunkt der Übergabe um mehr als das, etwa nach Zeitlimits, entfällt die Gruppe dieser Minute
+
+    /**
+     * @brief Bildet die Gruppe 4A (Uhrzeit und Datum) nach IEC 62106 als vier Informationswörter.
+     * @param minuteUtc Beginn der gesendeten Minute in Sekunden seit 1.1.1970 UTC, Sekunden darunter werden verworfen
+     * @param halfHours Versatz der Ortszeit gegen UTC in halben Stunden, -MaxHalfHours bis MaxHalfHours
+     *
+     * Block 2: Typ 4, Version A, TP 0, PTY, drei freie Bit 0, Bit 16 und 15 des MJD. Block 3: Bit 14 bis 0 des MJD, darunter Bit 4 der Stunde. Block 4: Bit 3 bis 0 der Stunde, sechs Bit Minute, Vorzeichen des Versatzes (1 negativ), fünf Bit Betrag. Datum, Stunde und Minute gelten in UTC, der Empfänger rechnet die Ortszeit selbst.
+     */
+    inline void clockGroup(uint32_t minuteUtc, int8_t halfHours, uint16_t (&blocks)[4])
+    {
+        const uint32_t mjd = minuteUtc / 86400 + MjdUnixEpoch, seconds = minuteUtc % 86400, hour = seconds / 3600, minute = seconds / 60 % 60;
+        const uint8_t magnitude = static_cast<uint8_t>(halfHours < 0 ? -halfHours : halfHours);
+        blocks[0] = Pi;
+        blocks[1] = static_cast<uint16_t>(0x4000 | (static_cast<uint16_t>(Pty) << 5) | ((mjd >> 15) & 0x0003));
+        blocks[2] = static_cast<uint16_t>(((mjd & 0x7FFF) << 1) | (hour >> 4));
+        blocks[3] = static_cast<uint16_t>(((hour & 0x0F) << 12) | (minute << 6) | (halfHours < 0 ? 0x0020 : 0) | (magnitude & 0x1F));
+    }
+
+    /**
+     * @brief Liest die Zeit der Zeile „RDS CT <UTC> <Versatz>“ hinter „RDS CT “.
+     * @param text „<UTC> <Versatz>“: UTC als Sekunden seit 1.1.1970, höchstens zehn Ziffern, ab MinClockUtc. Versatz mit Vorzeichen „+“ oder „-“ und ein oder zwei Ziffern halbe Stunden bis MaxHalfHours
+     * @return false bei jeder Abweichung vom Format, utc und halfHours bleiben dann unbestimmt
+     */
+    inline bool parseClock(const char *text, uint32_t &utc, int8_t &halfHours)
+    {
+        uint64_t value = 0;
+        size_t digits = 0;
+        for (; *text >= '0' && *text <= '9'; ++text)
+        {
+            if (++digits > 10)
+                return false;
+            value = value * 10 + static_cast<uint64_t>(*text - '0');
+        }
+        if (digits == 0 || value < MinClockUtc || value > UINT32_MAX || *text != ' ' || (text[1] != '+' && text[1] != '-'))
+            return false;
+        const bool negative = text[1] == '-';
+        text += 2;
+        unsigned half = 0;
+        digits = 0;
+        for (; *text >= '0' && *text <= '9'; ++text)
+        {
+            if (++digits > 2)
+                return false;
+            half = half * 10 + static_cast<unsigned>(*text - '0');
+        }
+        if (digits == 0 || *text || half > MaxHalfHours)
+            return false;
+        utc = static_cast<uint32_t>(value);
+        halfHours = static_cast<int8_t>(negative ? -static_cast<int>(half) : static_cast<int>(half));
+        return true;
+    }
+
+    /** @brief Datum des gregorianischen Kalenders zu Tagen seit 1.1.1970, für das Log. @param month 1 bis 12. @param day 1 bis 31. */
+    inline void civilFromDays(uint32_t days, unsigned &year, unsigned &month, unsigned &day)
+    {
+        // Ab 1.3.0000 gezählt, damit der Schalttag am Ende eines Jahres liegt. Jahre ab 1970 sind nie negativ.
+        const uint32_t z = days + 719468, era = z / 146097, doe = z - era * 146097, yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365, doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153;
+        day = doy - (153 * mp + 2) / 5 + 1;
+        month = mp < 10 ? mp + 3 : mp - 9;
+        year = yoe + era * 400 + (month <= 2 ? 1 : 0);
+    }
+
+    /** @brief Uhr des Pico für die Gruppe 4A: übernimmt die Zeit vom Tab5, zählt mit millis() weiter und liefert je Minute eine Gruppe 4A, ClockLeadMs vor dem Minutenwechsel. Ohne gestellte Zeit keine. Nur aus loop(). */
+    class RdsClock
+    {
+    public:
+        /** @brief Stellt die Uhr. @param utc Sekunden seit 1.1.1970 UTC, gültig ab jetzt. @param halfHours Ortszeitversatz. @param nowMs millis() beim Empfang. Eine Minute, deren Gruppe schon hinaus ist, kommt nicht doppelt. */
+        void set(uint32_t utc, int8_t halfHours, uint32_t nowMs)
+        {
+            m_utc = utc;
+            m_atMs = nowMs;
+            m_halfHours = halfHours;
+            m_valid = true;
+        }
+
+        /** @brief Vergisst die Zeit, danach keine Gruppe 4A mehr. @return true, wenn sie gestellt war. */
+        bool clear()
+        {
+            const bool was = m_valid;
+            m_valid = false;
+            return was;
+        }
+
+        /** @brief Die Uhr ist gestellt. */
+        bool valid() const
+        {
+            return m_valid;
+        }
+
+        /** @brief Laufende Zeit in Millisekunden seit 1.1.1970 UTC, nur bei valid(). */
+        uint64_t utcMs(uint32_t nowMs) const
+        {
+            return static_cast<uint64_t>(m_utc) * 1000 + (nowMs - m_atMs);
+        }
+
+        /** @brief Ortszeitversatz in halben Stunden. */
+        int8_t halfHours() const
+        {
+            return m_halfHours;
+        }
+
+        /**
+         * @brief Liefert die Gruppe 4A, sobald der nächste Minutenwechsel höchstens ClockLeadMs entfernt ist, je Minute einmal.
+         * @param nowMs millis()
+         * @param blocks Ziel für die vier Informationswörter
+         * @param minuteUtc Beginn der gesendeten Minute in Sekunden seit 1.1.1970 UTC
+         * @param leadMs Abstand bis zum Minutenwechsel, negativ nach ihm
+         * @return false, wenn keine Gruppe 4A fällig ist
+         */
+        bool take(uint32_t nowMs, uint16_t (&blocks)[4], uint32_t &minuteUtc, int32_t &leadMs)
+        {
+            if (!m_valid)
+                return false;
+            const uint64_t now = utcMs(nowMs), edge = (now + ClockLeadMs) / 60000 * 60000;
+            const uint32_t minute = static_cast<uint32_t>(edge / 60000);
+            if (minute == m_sentMinute || now + ClockLeadMs - edge >= ClockLateMs)
+                return false;
+            m_sentMinute = minute;
+            // Bezug auf ganze Sekunden nachrücken, damit nowMs - m_atMs klein bleibt und der Überlauf von millis() nach 49 Tagen nicht stört.
+            const uint32_t whole = (nowMs - m_atMs) / 1000;
+            m_utc += whole;
+            m_atMs += whole * 1000;
+            minuteUtc = minute * 60;
+            leadMs = static_cast<int32_t>(static_cast<int64_t>(edge) - static_cast<int64_t>(now));
+            clockGroup(minuteUtc, m_halfHours, blocks);
+            return true;
+        }
+
+    private:
+        bool m_valid = false;               ///< Die Uhr ist gestellt
+        int8_t m_halfHours = 0;             ///< Ortszeitversatz in halben Stunden
+        uint32_t m_utc = 0;                 ///< Bezugszeit in Sekunden seit 1.1.1970 UTC
+        uint32_t m_atMs = 0;                ///< millis() zur Bezugszeit
+        uint32_t m_sentMinute = UINT32_MAX; ///< Minute seit 1.1.1970 der zuletzt gelieferten Gruppe
+    };
+
+    /** @brief Zugriff auf den I2C-Bus. Auf dem Pico zwei von Hand getaktete Leitungen (FmBus in main.cpp, select() fragt die Adresse dort mit einem Adressbyte ab), im Hosttest eine Attrappe. Jeder Aufruf überträgt eine kurze Nachricht und kehrt sofort zurück. */
     class Bus
     {
     public:
@@ -438,6 +646,14 @@ namespace BtFm
         virtual bool write(uint8_t reg, const uint8_t *data, size_t count) = 0;
         /** @brief Liest ein Register. @return false ohne Bestätigung des Chips. */
         virtual bool read(uint8_t reg, uint8_t &value) = 0;
+        /** @brief Fragt eine beliebige Adresse (7 Bit) ohne Daten ab, für die Busabfrage nach der ersten erfolglosen Suche. Die gewählte Adresse bleibt. @return Answer, Silent oder Fault. */
+        virtual Presence ping(uint8_t address) = 0;
+        /** @brief Liest die Ruhepegel der beiden Busleitungen. @param sda true bei High. @param scl true bei High. */
+        virtual void idleLevels(bool &sda, bool &scl) = 0;
+        /** @brief Schritt, an dem der letzte Aufruf von write(), read() oder ping() scheiterte, Fault::None nach einem gelungenen. */
+        virtual Fault fault() const = 0;
+        /** @brief Bringt den Bus nach einem gescheiterten Zugriff in den Ruhezustand: beide Leitungen freigeben, einen Chip freitakten, der SDA auf Low hält, und seine angefangene Nachricht beenden. Schreibt kein Register. */
+        virtual void recover() = 0;
     };
 
     /** @brief Logausgabe der Zustandsmaschine, eine Zeile je Aufruf ohne Zeilenende. */
@@ -446,7 +662,7 @@ namespace BtFm
     /**
      * @brief Zustandsmaschine des Modulators: findet den Chip, schreibt die Register nach Datenblatt, folgt den Wünschen des Tab5 (an/aus, Frequenz, Leistung, Rate, Stumm, RDS-Texte) und hält den RDS-Puffer gefüllt.
      *
-     * service() wird aus loop() im Takt von 5 ms aufgerufen und wartet nie. Wartezeiten laufen über Zeitstempel. Ohne Modulator prüft er alle ProbeIntervalMs mit einer I2C-Abfrage nach. Antwortet der Chip dreimal hintereinander nicht, gilt er als verschwunden und UKW als aus. Nur aus loop().
+     * service() wird aus loop() im Takt von 5 ms aufgerufen und wartet nie. Wartezeiten laufen über Zeitstempel. Ohne Modulator prüft er alle ProbeIntervalMs mit einer I2C-Abfrage nach. Nur nach der ersten erfolglosen Suche fragt er einmal alle Adressen ab und nennt im Log, was am Bus zu sehen ist. Nach jedem gescheiterten Zugriff bringt er den Bus mit Bus::recover() in Ruhe. Antwortet der Chip dreimal hintereinander nicht, gilt er als verschwunden und UKW als aus. Die Nachprüfung sucht dann sofort und danach alle ProbeIntervalMs, bringt den Bus vor jeder Suche in Ruhe, findet den Chip wieder und stellt Frequenz, Leistung, Rate, Stumm und RDS neu ein. Nur aus loop().
      */
     class Modulator
     {
@@ -508,24 +724,54 @@ namespace BtFm
             return m_rds.setRt(utf8);
         }
 
+        /** @brief Stellt die Uhr für die Gruppe 4A und loggt Versatz und die Abweichung der eigenen Uhr. Argumente wie RdsClock::set(). */
+        void setClock(uint32_t utc, int8_t halfHours, uint32_t nowMs)
+        {
+            const uint8_t magnitude = static_cast<uint8_t>(halfHours < 0 ? -halfHours : halfHours);
+            if (m_clock.valid())
+                say("RDS CT nachgestellt, Versatz %c%u:%02u, eigene Uhr wich um %ld ms ab", halfHours < 0 ? '-' : '+', magnitude / 2, (magnitude & 1) * 30, static_cast<long>(static_cast<int64_t>(m_clock.utcMs(nowMs)) - static_cast<int64_t>(utc) * 1000));
+            else
+                say("RDS CT gestellt, Versatz %c%u:%02u, Gruppe 4A ab dem nächsten Minutenwechsel", halfHours < 0 ? '-' : '+', magnitude / 2, (magnitude & 1) * 30);
+            m_clock.set(utc, halfHours, nowMs);
+        }
+
+        /** @brief Vergisst die Zeit, danach keine Gruppe 4A mehr. */
+        void clearClock()
+        {
+            if (m_clock.clear())
+                say("RDS CT gelöscht, keine Gruppe 4A mehr");
+        }
+
+        /** @brief Gruppen 4A seit dem Start. */
+        uint32_t clockGroups() const
+        {
+            return m_clockGroups;
+        }
+
         /** @brief Ein Schritt der Zustandsmaschine. @param nowMs millis(). */
         void service(uint32_t nowMs)
         {
             switch (m_state)
             {
             case State::Absent:
-                if (!m_probed || nowMs - m_probeAtMs >= ProbeIntervalMs)
+                if (!m_probed || m_probeNow || nowMs - m_probeAtMs >= ProbeIntervalMs)
                 {
                     m_probeAtMs = nowMs;
                     const bool first = !m_probed;
                     m_probed = true;
+                    m_probeNow = false;
+                    if (m_lost)
+                        m_bus.recover();
                     if (!probe())
                     {
                         if (first)
+                        {
                             say("UKW kein Modulator an G32/G33 (Adressen 0x2B, 0x2C, 0x2A), Nachprüfung alle %lu s", static_cast<unsigned long>(ProbeIntervalMs / 1000));
+                            reportBus();
+                        }
                         return;
                     }
-                    say("UKW Modulator %s an 0x%02X, Revision %u.%u%s", name(m_chip), m_address, m_revisionMajor, m_revisionMinor, m_chip == Chip::Qn8007L ? ", ohne RDS" : ", mit RDS");
+                    say("UKW Modulator %s an 0x%02X, Revision %u.%u (CID1=0x%02X CID2=0x%02X), %s RDS", name(m_chip), m_address, static_cast<unsigned>((m_cid2 & 0x0F) + 1), static_cast<unsigned>((m_cid1 & 0x03) + 1), m_cid1, m_cid2, hasRds(m_chip) ? "mit" : "ohne");
                     if (!writeReg(System2, System2SwRst))
                         return;
                     m_state = State::Resetting;
@@ -575,6 +821,12 @@ namespace BtFm
                 return;
             if (m_state == State::On)
                 serviceRds(nowMs);
+        }
+
+        /** @brief Ein Chip ist erkannt, auch wenn seine Register nach dem Softwarereset noch folgen. Ab hier gelten Schalter, Frequenz, Leistung und RDS-Texte: program() schreibt sie mit, und der Sender startet danach von selbst. */
+        bool detected() const
+        {
+            return m_state != State::Absent;
         }
 
         /** @brief Modulator gefunden und eingerichtet. */
@@ -699,7 +951,7 @@ namespace BtFm
         {
             if (!m_log)
                 return;
-            char line[128];
+            char line[160];
             va_list args;
             va_start(args, format);
             vsnprintf(line, sizeof(line), format, args);
@@ -707,7 +959,7 @@ namespace BtFm
             m_log(line);
         }
 
-        /** @brief Testet die Adressen der Reihe nach über CID2. Merkt Adresse, Chip und Revision. @return true mit erkanntem Chip. */
+        /** @brief Testet die Adressen der Reihe nach über CID2. Merkt Adresse, Chip und Kennung. @return true mit einem Chip der Tabelle Chips. */
         bool probe()
         {
             for (size_t i = 0; i < AddressCount; ++i)
@@ -723,28 +975,93 @@ namespace BtFm
                 m_bus.read(Cid1, cid1);
                 m_address = Addresses[i];
                 m_chip = chip;
-                m_revisionMajor = static_cast<uint8_t>((cid2 & 0x0F) + 1);
-                m_revisionMinor = static_cast<uint8_t>((cid1 & 0x03) + 1);
-                m_busErrors = 0;
+                m_cid1 = cid1;
+                m_cid2 = cid2;
                 m_errorRun = 0;
+                m_lost = false;
                 return true;
             }
             return false;
         }
 
-        /** @brief Wertet einen Busfehler: nach MaxBusErrors hintereinander gilt der Modulator als verschwunden. @return immer false. */
+        /** @brief Pegelname für das Log. */
+        static const char *level(bool high)
+        {
+            return high ? "High" : "Low";
+        }
+
+        /** @brief Schreibt nach der ersten erfolglosen Suche ins Log, was am Bus zu sehen ist: je Kandidat, der antwortet, die gelesene Kennung, dazu die Ruhepegel der Leitungen und alle Adressen, die überhaupt antworten. Das trennt eine fehlende oder falsch angeschlossene Baugruppe von einem Chip mit fremder Kennung oder Adresse. Die Abfrage endet bei der ersten gestörten Adresse, damit loop() nicht je Adresse auf das Zeitlimit des Busses wartet. */
+        void reportBus()
+        {
+            for (size_t i = 0; i < AddressCount; ++i)
+            {
+                if (m_bus.ping(Addresses[i]) != Presence::Answer)
+                    continue;
+                m_bus.select(Addresses[i]);
+                uint8_t cid1 = 0, cid2 = 0;
+                if (m_bus.read(Cid2, cid2) && m_bus.read(Cid1, cid1))
+                {
+                    char known[ChipCount * 16 + 1] = "";
+                    size_t used = 0;
+                    for (const ChipInfo &entry : Chips)
+                        if (used + 16 < sizeof(known))
+                            used += static_cast<size_t>(snprintf(known + used, sizeof(known) - used, "%s%s 0x%Xn", used ? ", " : "", entry.name, entry.id));
+                    say("UKW Adresse 0x%02X antwortet, Kennung CID1=0x%02X CID2=0x%02X gehört zu keinem Chip der Reihe (%s)", Addresses[i], cid1, cid2, known);
+                }
+                else
+                    say("UKW Adresse 0x%02X antwortet, die Kennung lässt sich aber nicht lesen", Addresses[i]);
+            }
+            bool sda = false, scl = false;
+            m_bus.idleLevels(sda, scl);
+            char found[ScanListed * 5 + 1] = "";
+            size_t used = 0, count = 0;
+            for (unsigned address = ScanFirst; address <= ScanLast; ++address)
+            {
+                const Presence presence = m_bus.ping(static_cast<uint8_t>(address));
+                if (presence == Presence::Fault)
+                {
+                    say("UKW Bus: SDA %s, SCL %s, Abfrage bei 0x%02X gestört, Leitungen und Lötstellen prüfen", level(sda), level(scl), address);
+                    return;
+                }
+                if (presence == Presence::Answer && count++ < ScanListed)
+                    used += static_cast<size_t>(snprintf(found + used, sizeof(found) - used, " 0x%02X", address));
+            }
+            if (count)
+                say("UKW Bus: SDA %s, SCL %s, es antworten%s%s", level(sda), level(scl), found, count > ScanListed ? " und weitere" : "");
+            else
+                say("UKW Bus: SDA %s, SCL %s, keine der Adressen 0x%02X bis 0x%02X antwortet", level(sda), level(scl), ScanFirst, ScanLast);
+        }
+
+        /** @brief Wertet einen Busfehler: Loggt Zugriff, Schritt und Ruhepegel, bringt den Bus in Ruhe und meldet den Modulator nach MaxBusErrors Fehlern hintereinander als verschwunden. @param what Zugriff für das Log. @return immer false. */
         bool fail(const char *what)
         {
             ++m_busErrors;
+            const Fault fault = m_bus.fault();
+            bool sda = false, scl = false;
+            m_bus.idleLevels(sda, scl);
+            m_bus.recover();
             if (++m_errorRun < MaxBusErrors)
+            {
+                say("UKW Busfehler %lu (%s: %s, SDA %s, SCL %s)", static_cast<unsigned long>(m_busErrors), what, name(fault), level(sda), level(scl));
                 return false;
-            say("UKW Modulator antwortet nicht mehr (%s), Nachprüfung alle %lu s", what, static_cast<unsigned long>(ProbeIntervalMs / 1000));
+            }
+            say("UKW Modulator antwortet nicht mehr (%s: %s, SDA %s, SCL %s), Nachprüfung alle %lu s", what, name(fault), level(sda), level(scl), static_cast<unsigned long>(ProbeIntervalMs / 1000));
             m_state = State::Absent;
             m_chip = Chip::None;
             m_errorRun = 0;
             m_rdsState = RdsState::Ready;
             m_presenceChanged = true;
+            m_lost = m_probeNow = true;
             return false;
+        }
+
+        /** @brief Liest ein Register des erkannten Chips. Ein gelungener Zugriff beendet die Fehlerfolge. @param what Zugriff für das Log. @return false nach einem Busfehler. */
+        bool readReg(uint8_t reg, uint8_t &value, const char *what)
+        {
+            if (!m_bus.read(reg, value))
+                return fail(what);
+            m_errorRun = 0;
+            return true;
         }
 
         /** @brief Schreibt ein Register und führt die Schatten von SYSTEM1, SYSTEM2 und ANACTL1 nach. */
@@ -762,10 +1079,10 @@ namespace BtFm
             return true;
         }
 
-        /** @brief SYSTEM1 für Sender an oder aus: I2S-Ton, Kanal aus CH, RDS nur beim Chip mit RDS. */
+        /** @brief SYSTEM1 für Sender an oder aus: I2S-Ton, Kanal aus CH, RDS nur beim Chip mit RDS. Bit 7 (RXREQ) und Bit 3 (RXI2S) bleiben 0: Beim QN8006 und QN8006L schalten sie das Empfangsteil ein, RXREQ hat dort Vorrang vor TXREQ. Beim QN8007 und QN8007L sind beide reserviert. */
         uint8_t runWord(bool transmit) const
         {
-            return static_cast<uint8_t>(System1TxI2s | System1ChManual | (m_chip == Chip::Qn8007 ? System1RdsEn : 0) | (transmit ? System1TxReq : 0));
+            return static_cast<uint8_t>(System1TxI2s | System1ChManual | (hasRds(m_chip) ? System1RdsEn : 0) | (transmit ? System1TxReq : 0));
         }
 
         /** @brief ANACTL1 mit oder ohne Stummbit. */
@@ -844,22 +1161,23 @@ namespace BtFm
             return true;
         }
 
-        /** @brief Hält den RDS-Puffer gefüllt: Gruppe schreiben, RDSTXRDY kippen, dann alle RdsPollMs prüfen, ob RDS_RXTXUPD gekippt ist. Nur beim Chip mit RDS und laufendem Sender. */
+        /** @brief Hält den RDS-Puffer gefüllt: Gruppe schreiben, RDSTXRDY kippen, dann alle RdsPollMs prüfen, ob RDS_RXTXUPD gekippt ist. Ist eine Gruppe 4A fällig, geht sie anstelle der nächsten 0A oder 2A hinaus. Nur beim Chip mit RDS und laufendem Sender. */
         void serviceRds(uint32_t nowMs)
         {
-            if (m_chip != Chip::Qn8007)
+            if (!hasRds(m_chip))
                 return;
             if (m_rdsState == RdsState::Ready)
             {
                 uint8_t status = 0;
-                if (!m_bus.read(Status2, status))
-                {
-                    fail("STATUS2");
+                if (!readReg(Status2, status, "STATUS2"))
                     return;
-                }
                 m_rdsUpdated = status & Status2RdsUpdated;
                 uint16_t blocks[4];
-                m_rds.next(blocks);
+                uint32_t minuteUtc = 0;
+                int32_t leadMs = 0;
+                const bool clock = m_clock.take(nowMs, blocks, minuteUtc, leadMs);
+                if (!clock)
+                    m_rds.next(blocks);
                 uint8_t bytes[8];
                 for (size_t i = 0; i < 4; ++i)
                 {
@@ -871,8 +1189,14 @@ namespace BtFm
                     fail("RDS-Puffer");
                     return;
                 }
+                m_errorRun = 0;
                 if (!writeReg(System2, static_cast<uint8_t>(m_system2 ^ System2RdsTxRdy)))
                     return;
+                if (clock)
+                {
+                    ++m_clockGroups;
+                    logClock(minuteUtc, leadMs);
+                }
                 m_rdsState = RdsState::Waiting;
                 m_rdsAtMs = m_rdsPollAtMs = nowMs;
                 return;
@@ -881,11 +1205,8 @@ namespace BtFm
                 return;
             m_rdsPollAtMs = nowMs;
             uint8_t status = 0;
-            if (!m_bus.read(Status2, status))
-            {
-                fail("STATUS2");
+            if (!readReg(Status2, status, "STATUS2"))
                 return;
-            }
             if ((status & Status2RdsUpdated) != m_rdsUpdated)
             {
                 ++m_rdsGroups;
@@ -899,15 +1220,27 @@ namespace BtFm
             }
         }
 
+        /** @brief Loggt eine übergebene Gruppe 4A mit Datum und Uhrzeit in UTC, der Ortszeit, dem MJD und dem Abstand der Übergabe zum Minutenwechsel. */
+        void logClock(uint32_t minuteUtc, int32_t leadMs)
+        {
+            const int8_t half = m_clock.halfHours();
+            const uint8_t magnitude = static_cast<uint8_t>(half < 0 ? -half : half);
+            const uint32_t local = static_cast<uint32_t>(static_cast<int64_t>(minuteUtc) + half * 1800);
+            unsigned year = 0, month = 0, day = 0;
+            civilFromDays(minuteUtc / 86400, year, month, day);
+            say("RDS CT %02u.%02u.%04u %02lu:%02lu UTC, Ortszeit %02lu:%02lu (%c%u:%02u), MJD %lu, Übergabe %ld ms %s dem Minutenwechsel", day, month, year, static_cast<unsigned long>(minuteUtc % 86400 / 3600), static_cast<unsigned long>(minuteUtc % 3600 / 60), static_cast<unsigned long>(local % 86400 / 3600), static_cast<unsigned long>(local % 3600 / 60), half < 0 ? '-' : '+', magnitude / 2, (magnitude & 1) * 30, static_cast<unsigned long>(minuteUtc / 86400 + MjdUnixEpoch), static_cast<long>(leadMs < 0 ? -leadMs : leadMs), leadMs < 0 ? "nach" : "vor");
+        }
+
         Bus &m_bus;                           ///< I2C-Zugriff
         LogLine m_log;                        ///< Logausgabe, nullptr ohne
         RdsEncoder m_rds;                     ///< Gruppenbildung
+        RdsClock m_clock;                     ///< Uhr für die Gruppe 4A
         State m_state = State::Absent;        ///< Zustand
         RdsState m_rdsState = RdsState::Ready; ///< Schritt der RDS-Übergabe
         Chip m_chip = Chip::None;             ///< Erkannter Chip
         uint8_t m_address = 0;                ///< Seine Adresse
-        uint8_t m_revisionMajor = 0;          ///< CID4 + 1
-        uint8_t m_revisionMinor = 0;          ///< CID2 + 1
+        uint8_t m_cid1 = 0;                   ///< Gelesenes CID1 (Register 05h): kleine Revision in Bits 1:0
+        uint8_t m_cid2 = 0;                   ///< Gelesenes CID2 (Register 06h): CID3 und große Revision
         bool m_probed = false;                ///< Erste Suche erledigt
         bool m_enabled = false;               ///< Wunsch: Sender an
         bool m_tab5Muted = true;              ///< Wunsch des Tab5: stumm
@@ -916,6 +1249,8 @@ namespace BtFm
         bool m_powerDirty = false;            ///< Leistung noch nicht geschrieben
         bool m_rateDirty = false;             ///< Rate noch nicht geschrieben
         bool m_presenceChanged = false;       ///< Für takePresenceChange()
+        bool m_lost = false;                  ///< Ein erkannter Modulator ist verschwunden: Die Nachprüfung bringt den Bus vor jeder Suche in Ruhe
+        bool m_probeNow = false;              ///< Die erste Suche nach dem Verschwinden folgt sofort, ohne ProbeIntervalMs abzuwarten
         uint32_t m_khz = DefaultKhz;          ///< Frequenz in kHz
         uint8_t m_power = DefaultPower;       ///< Leistungsstufe
         uint32_t m_rate = 44100;              ///< Quellrate in Hz
@@ -927,6 +1262,7 @@ namespace BtFm
         uint32_t m_busErrors = 0;             ///< Busfehler gesamt
         uint32_t m_rdsGroups = 0;             ///< Übernommene Gruppen
         uint32_t m_rdsTimeouts = 0;           ///< Nicht übernommene Gruppen
+        uint32_t m_clockGroups = 0;           ///< Übergebene Gruppen 4A
         uint32_t m_probeAtMs = 0;             ///< Zeit der letzten Suche
         uint32_t m_stateAtMs = 0;             ///< Beginn des aktuellen Zustands
         uint32_t m_unmuteNotBeforeMs = 0;     ///< Frühestes Einblenden nach einem Ratenwechsel

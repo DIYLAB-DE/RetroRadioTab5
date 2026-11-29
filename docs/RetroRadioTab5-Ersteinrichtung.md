@@ -4,13 +4,29 @@
 
 Diese Anleitung führt Dich vom fabrikneuen M5Stack Tab5 zum gestarteten RetroRadioTab5. Du bereitest das Projekt unter Windows, Linux oder macOS in Visual Studio Code mit PlatformIO vor und überträgst die Firmware über ein einziges USB-C-Kabel. Beim ersten Mal sichert der Upload zuerst die Werksfirmware des Tab5 auf Deinem Rechner. Danach kannst Du denselben Projektordner zum Lesen und Bearbeiten des Quellcodes und für spätere Aktualisierungen verwenden.
 
-**Stand: 13.11.2026.** Der Ablauf wurde unter Linux praktisch bestätigt: Am 22.10.2026 wurden zwei Tab5 mit Werksfirmware, eines mit ST7123- und eines mit ST7121-Display, erstmals eingerichtet und danach mehrfach aktualisiert. Unter Windows 11 lief die Erstinstallation am 13.11.2026 in PowerShell an einem Tab5 mit Werksfirmware durch. Die Schritte für macOS stützen sich auf die offiziellen Software- und Treiberunterlagen, ein eigener Durchlauf steht dort noch aus. Der optionale Bluetooth-Sender wurde ebenfalls nur unter Linux geflasht.
+**Stand: 29.11.2026.** Der Ablauf wurde unter Linux praktisch bestätigt: Am 22.10.2026 wurden zwei Tab5 mit Werksfirmware, eines mit ST7123- und eines mit ST7121-Display, erstmals eingerichtet und danach mehrfach aktualisiert. Unter Windows 11 lief die Erstinstallation am 13.11.2026 in PowerShell an einem Tab5 mit Werksfirmware durch. Die Schritte für macOS stützen sich auf die offiziellen Software- und Treiberunterlagen, ein eigener Durchlauf steht dort noch aus. Der optionale Bluetooth-Sender wurde ebenfalls nur unter Linux geflasht. Der Web-Flasher wurde unter Linux in Chrome an einem Tab5 mit ST7121-Display als Update geprüft, eine Erstinstallation ab Werksfirmware lief mit ihm noch nicht. Rückmeldungen dazu helfen.
 
 > Beginne mit dem Tab5 allein, ohne Bluetooth-Sender am M5-Bus. Die ab Werk installierte Demo wird durch RetroRadioTab5 ersetzt, eine Zwischen-Firmware ist nicht erforderlich. Die Sicherung der Werksfirmware entsteht dabei automatisch.
 
+## Schnellweg: der Web-Flasher
+
+Wer nur die fertige Firmware aufspielen möchte, braucht weder Visual Studio Code noch PlatformIO. Der [Web-Flasher](https://diylab-de.github.io/RetroRadioTab5/) überträgt das neueste Release direkt aus dem Browser, zur Erstinstallation und für spätere Updates.
+
+1. Die Seite in **Chrome, Edge, Opera oder Firefox ab Version 160** auf einem Rechner öffnen, am Gerät geprüft ist Chrome. Andere Browser, ältere Firefox-Versionen, Smartphones und Tablets erkennt die Seite und sperrt dort den Button **Verbinden**, weil sie nicht auf serielle Anschlüsse zugreifen können oder mit dem Web-Flasher nicht geprüft sind.
+2. Das Tab5 über das Datenkabel mit seiner **USB-C-Buchse** mit dem Rechner verbinden und einschalten.
+3. **Verbinden** wählen und im Fenster des Browsers den Anschluss auswählen. Er heißt meist „USB JTAG/serial debug unit“.
+4. Die Seite zeigt Chip, Revision und MAC-Adresse des gefundenen Tab5 und ob es ein Update oder eine Erstinstallation wird.
+5. Bei einem **Update** überträgt **Installieren** die Firmware und prüft sie, das dauert rund eine Minute. Einstellungen, PIN, WLAN-Zugangsdaten und Sender bleiben erhalten.
+6. Bei einer **Erstinstallation** liest **Werksfirmware sichern** zuerst den ganzen Flash von 16 MB, das dauert einige Minuten. **Sicherung speichern** legt ihn als Datei auf Deinem Rechner ab, erst danach überträgt **Installieren** die Firmware. Bewahre die Datei gut auf, sie ist Dein Rückweg zur Werksfirmware.
+7. Danach startet das Tab5 neu. Nach einer Erstinstallation erscheint der Sperrbildschirm, die Start-PIN ist **`0000`**.
+
+Die Seite arbeitet wie der [geschützte Upload](#6-der-geschützte-upload): Sie liest vor dem Schreiben Chiprevision und Partitionstabelle des Tab5, schreibt beim Update nur Firmware und Partitionstabelle, bei der Erstinstallation zusätzlich den Bootloader, und vergleicht alles nach dem Schreiben. Die Firmware des WLAN-Chips wird nicht verändert. Den Bluetooth-Sender überträgt der Web-Flasher nicht, für ihn gilt [Pico flashen](Bluetooth-Sender.md#pico-flashen). Erscheint in der Auswahl kein Anschluss, hilft [Kein passender serieller Anschluss erscheint](#kein-passender-serieller-anschluss-erscheint). Weiter geht es mit [Erster Start und Grundeinstellungen](#9-erster-start-und-grundeinstellungen).
+
+Die Abschnitte 1 bis 8 brauchst Du nur, wenn Du die Firmware selbst bauen, den Quellcode ändern oder den Bluetooth-Sender flashen möchtest.
+
 ## 1. Was Du brauchst
 
-- Ein **M5Stack Tab5**. Alle drei Displayausführungen werden unterstützt, ein ESP32-P4 ab Chiprevision 3.0 nicht. Der Upload prüft das selbst, siehe [Welche Tab5 laufen](../README.md#welche-tab5-laufen).
+- Ein **M5Stack Tab5**. Alle drei Displayausführungen werden unterstützt, ein ESP32-P4 ab Chiprevision 3.0 nicht. Web-Flasher und Upload prüfen das selbst, siehe [Welche Tab5 laufen](../README.md#welche-tab5-laufen).
 - Ein USB-C-Datenkabel, passend zu Deinem Rechner. Ein reines Ladekabel reicht nicht.
 - Einen Rechner mit Windows, Linux oder macOS und Internetzugang für den Download der Entwicklungswerkzeuge und Projektabhängigkeiten.
 - Visual Studio Code mit der Erweiterung PlatformIO IDE sowie den vollständigen RetroRadioTab5-Projektordner.
@@ -151,7 +167,7 @@ Bricht die Verbindung beim Lesen ab, versetze das Tab5 von Hand in den Download-
 
 ## 8. Spätere Updates
 
-Für jedes weitere Update reicht der gewöhnliche Weg ohne Umgebungsvariable:
+Am einfachsten geht ein Update mit dem [Web-Flasher](#schnellweg-der-web-flasher), er bietet immer das neueste Release an. Wer selbst baut, nimmt den gewöhnlichen Weg ohne Umgebungsvariable:
 
 1. Neuen Quellstand holen: im geklonten Projekt mit **Git: Pull**, sonst die neue ZIP-Datei entpacken.
 2. In **Project Tasks > tab5_basis > General > Upload** starten oder im Terminal `pio run -e tab5_basis -t upload` eingeben.
@@ -260,5 +276,7 @@ Prüfe die Internetverbindung und die Fehlermeldung im Terminalbereich. Bei eine
 Der geschützte Upload ist in `scripts/tab5_upload.py` und `scripts/flash_tab5.py` umgesetzt und in `platformio.ini` eingebunden. Der gewöhnliche Upload von PlatformIO würde zusätzliche Daten in den Einstellungsbereich schreiben, deshalb ist er ersetzt. Die Partitionstabelle steht in [partitions_tab5.csv](../partitions_tab5.csv). Die Firmware ist für die ESP32-P4-Chiprevisionen 0.x bis 1.x gebaut, ein Gerät mit Revision 3.x bräuchte andere vorkompilierte Bibliotheken des Arduino-Kerns. Die Displayausführung erkennt die Grafikbibliothek M5GFX bei jedem Start selbst, die [Hinweise von M5Stack zum Displaywechsel](https://docs.m5stack.com/en/core/Tab5) beschreiben die drei Ausführungen.
 
 Die Erstinstallation wurde unter Linux an zwei Tab5 mit Werksfirmware und ESP32-P4 Revision 1.3 geprüft, eines mit ST7123- und eines mit ST7121-Display. Updates wurden unter Linux an allen drei Displayausführungen ausgeführt. Unter Windows 11 lief die Erstinstallation am 13.11.2026 an einem Tab5 mit Werksfirmware und ESP32-P4 Revision 1.3 in PowerShell durch, samt Sicherung und Start der Firmware. Die Hinweise für macOS basieren auf den offiziellen Software- und Treiberunterlagen, ein vollständiger Installationsdurchlauf steht dort noch aus.
+
+Der Web-Flasher liegt als Quelle unter `webflasher/`. Er spricht über die Web-Serial-Schnittstelle des Browsers und die Bibliothek esptool-js von Espressif mit dem Tab5, wählt die Firmware nach der Chiprevision und anhand der Partitionstabelle im Gerät zwischen Update und Erstinstallation, prüft die geladenen Dateien per SHA-256 und vergleicht nach dem Schreiben die Prüfsummen im Flash. Die Seite lädt nur eigene Dateien und sendet keine Daten. Geprüft wurde er unter Linux in Chrome an einem Tab5 mit ST7121-Display und ESP32-P4 Revision 1.3 als Update. Eine Erstinstallation ab Werksfirmware lief mit ihm noch nicht, sie folgt demselben Ablauf wie beim geschützten Upload.
 
 [RetroRadioTab5](../README.md) > [Dokumentation](../README.md#dokumentation) > RetroRadioTab5: Erste Inbetriebnahme

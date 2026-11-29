@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 
 /** @brief Zeilenprotokoll zum Bluetooth-Sender (Pico): Steuerung, Tonweg, Leitungstest, UKW-Modulator und Nachführen des Pico-Zustands, ohne Hardwarezugriff und per Hosttest geprüft. Protokoll in bt-sender/README.md, Verdrahtung in docs/Bluetooth-Sender.md, die Gegenseite in bt-sender/src/main.cpp. */
 namespace BtProtocol
@@ -41,6 +42,12 @@ namespace BtProtocol
     constexpr const char *UkwPower = "UKW LEISTUNG";      ///< Tab5 -> Pico, nach einem Leerzeichen die Leistungsstufe 0..UkwMaxPower. Antwort gleichlautend, FEHLER LEISTUNG oder FEHLER KEIN_UKW
     constexpr const char *RdsPs = "RDS PS";               ///< Tab5 -> Pico, nach einem Leerzeichen der Programmname, kodiert wie Namen, leer löscht ihn. Antwort „RDS PS OK“, FEHLER TEXT oder FEHLER KEIN_UKW
     constexpr const char *RdsRt = "RDS RT";               ///< Tab5 -> Pico, ebenso der Radiotext. Antwort „RDS RT OK“
+    constexpr const char *RdsCt = "RDS CT";               ///< Tab5 -> Pico, nach einem Leerzeichen „<UTC> <Versatz>“: Sekunden seit 1.1.1970 UTC und der Ortszeitversatz in halben Stunden mit Vorzeichen (etwa „+2“), allein löscht es die Uhr. Antwort „RDS CT OK“, FEHLER ZEIT oder FEHLER KEIN_UKW
+    constexpr uint32_t MinClockUtc = 1704067200;          ///< 1.1.2024 0:00 UTC: Eine frühere Systemzeit gilt als nicht gestellt, wie bei der Uhr der Startseite. Gestellt wird sie per NTP, aus der RTC oder von Hand
+    constexpr uint8_t MaxHalfHours = 31;                  ///< Größter Ortszeitversatz der RDS-Gruppe 4A: 15,5 h
+    constexpr uint32_t ClockResendMs = 600000;            ///< Abstand, in dem das Tab5 die Zeit erneut sendet. Die Uhr des Pico weicht in der Zeit nur um Millisekunden ab
+    constexpr uint16_t ClockWindowMs = 50;                ///< Die Zeit geht nur in diesen ersten Millisekunden einer Sekunde hinaus, damit die ganzen Sekunden der Zeile beim Pico höchstens rund 60 ms nachgehen
+    constexpr int32_t ClockJumpS = 2;                     ///< Weicht die Systemzeit um so viele Sekunden von der zuletzt gesendeten samt verstrichener Zeit ab (NTP, von Hand gestellt), geht sie sofort erneut hinaus
     constexpr const char *UkwReply = "UKW ";              ///< Anfang der UKW-Zeile „UKW <Zustand> <kHz> <Leistung> <Rate|-> <Chip|->“
     constexpr uint32_t UkwMinKhz = 76000;                 ///< Unteres Bandende des Chips laut Datenblatt
     constexpr uint32_t UkwMaxKhz = 108000;                ///< Oberes Bandende
@@ -52,6 +59,32 @@ namespace BtProtocol
     inline bool validUkwKhz(uint32_t khz)
     {
         return khz >= UkwMinKhz && khz <= UkwMaxKhz && khz % UkwStepKhz == 0;
+    }
+
+    /** @brief Tage seit 1.1.1970 zu einem Datum des gregorianischen Kalenders. @param month 1 bis 12. @param day 1 bis 31. */
+    inline int64_t daysFromCivil(int64_t year, unsigned month, unsigned day)
+    {
+        // Ab 1.3. gezählt, damit der Schalttag am Ende eines Jahres liegt.
+        year -= month <= 2 ? 1 : 0;
+        const int64_t era = (year >= 0 ? year : year - 399) / 400;
+        const int64_t yoe = year - era * 400, doy = (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1, doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        return era * 146097 + doe - 719468;
+    }
+
+    /** @brief Versatz der Ortszeit gegen UTC in Sekunden. @param utc Sekunden seit 1.1.1970 UTC. @param local dieselbe Zeit von localtime_r() mit der eingestellten Zeitzone, Sommerzeit eingeschlossen. */
+    inline int32_t localOffset(int64_t utc, const tm &local)
+    {
+        const int64_t localSeconds = daysFromCivil(local.tm_year + 1900, static_cast<unsigned>(local.tm_mon + 1), static_cast<unsigned>(local.tm_mday)) * 86400 + local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec;
+        return static_cast<int32_t>(localSeconds - utc);
+    }
+
+    /** @brief Ortszeitversatz in halben Stunden für die RDS-Gruppe 4A. @return false, wenn er kein Vielfaches einer halben Stunde ist oder MaxHalfHours übersteigt, etwa bei +5:45. */
+    inline bool rdsHalfHours(int32_t offsetSeconds, int8_t &halfHours)
+    {
+        if (offsetSeconds % 1800 != 0 || offsetSeconds / 1800 > MaxHalfHours || offsetSeconds / 1800 < -static_cast<int32_t>(MaxHalfHours))
+            return false;
+        halfHours = static_cast<int8_t>(offsetSeconds / 1800);
+        return true;
     }
 
     /** @brief Rechnet die Stellung des Drehknopfs 0..KnobMax in die Kopfhörerlautstärke 0..HeadphoneMax um, gerundet. fromHeadphone() kehrt das für jede Stellung genau um. */
@@ -161,6 +194,20 @@ namespace BtProtocol
                 return false;
         memcpy(stand, text, length + 1);
         return true;
+    }
+
+    /** @brief Der Pico kennt „RDS CT“ ab Stand 5.6. Ein älterer antwortet FEHLER UNBEKANNT, und die Kennung würde eine laufende Suche der Einstellungsseite als Fehler beenden. @param stand Firmwarestand aus parseHello(), etwa „5.6+1a2b3c4“. Stände wie „2b.3“ gelten als älter. */
+    inline bool clockSupported(const char *stand)
+    {
+        unsigned major = 0, minor = 0;
+        size_t digits = 0;
+        for (; *stand >= '0' && *stand <= '9' && digits < 4; ++stand, ++digits)
+            major = major * 10 + static_cast<unsigned>(*stand - '0');
+        if (digits == 0 || *stand++ != '.')
+            return false;
+        for (digits = 0; *stand >= '0' && *stand <= '9' && digits < 4; ++stand, ++digits)
+            minor = minor * 10 + static_cast<unsigned>(*stand - '0');
+        return digits > 0 && (major > 5 || (major == 5 && minor >= 6));
     }
 
     /** @brief Liest die Flanken aus „ERGEBNIS G18=<n> G19=<n> G21=<n>“ mit genau einem Leerzeichen zwischen den Feldern und 1 bis MaxCountDigits Ziffern je Wert. @return false bei jeder anderen Zeile, counts ist dann unbestimmt. */
@@ -273,12 +320,19 @@ namespace BtProtocol
 
     constexpr const char *UkwStateNames[] = {"UNBEKANNT", "FEHLT", "AUS", "START", "AN", "STUMM"}; ///< Namen in der Reihenfolge von UkwState, ab Missing wie im Protokoll
     constexpr size_t UkwStateCount = sizeof(UkwStateNames) / sizeof(UkwStateNames[0]);               ///< Anzahl der Zustände
-    constexpr size_t UkwChipSize = 8;                                                               ///< Chipname „QN8007“, „QN8007L“ oder „-“ samt Nullbyte
+    constexpr size_t UkwChipSize = 8;                                                               ///< Chipname der Reihe QN8006/QN8007 mit höchstens sieben Zeichen (etwa „QN8006L“) oder „-“, samt Nullbyte
 
     /** @brief Name eines UKW-Zustands für Logzeilen, ab Missing wie im Protokoll. */
     inline const char *name(UkwState state)
     {
         return UkwStateNames[static_cast<size_t>(state) < UkwStateCount ? static_cast<size_t>(state) : 0];
+    }
+
+    /** @brief Der Chip einer UKW-Zeile sendet RDS. Die Reihe QN8006/QN8007 kennzeichnet ihre Ausführungen ohne RDS mit einem „L“ am Ende des Namens, und der Pico meldet nur Namen dieser Reihe (BtFm::Chips). Die UKW-Zeile bleibt damit für jeden Pico-Stand dieselbe. @param chip Chipname aus UkwView::chip. @return false ohne Modulator, also bei leerem Namen und bei „-“. */
+    inline bool ukwHasRds(const char *chip)
+    {
+        const size_t length = strlen(chip);
+        return length > 0 && strcmp(chip, "-") != 0 && chip[length - 1] != 'L';
     }
 
     /** @brief Stand des UKW-Modulators aus der letzten UKW-Zeile. */
@@ -325,7 +379,9 @@ namespace BtProtocol
         HeadphoneLevel, ///< KOPFHOERER <0..127>, unaufgefordert
         Status,         ///< STATUS <Zustand> <Adresse|->[ <Name>]
         UkwReport,      ///< UKW <Zustand> <kHz> <Leistung> <Rate|-> <Chip|->, auf Ukw und unaufgefordert bei jedem Zustandswechsel
-        UkwDone,        ///< UKW AN, UKW AUS, UKW FREQ <kHz> oder UKW LEISTUNG <n>, Antwort auf den gleichlautenden Befehl
+        UkwDone,        ///< UKW AN oder UKW AUS, Antwort auf den gleichlautenden Befehl
+        UkwFrequencyDone, ///< UKW FREQ <kHz>, Antwort auf den gleichlautenden Befehl. Der Pico meldet eine neue Frequenz bei laufendem Sender nur so, eine UKW-Zeile folgt erst beim nächsten Zustandswechsel
+        UkwPowerDone,   ///< UKW LEISTUNG <n>, ebenso für die Leistungsstufe
         RdsDone,        ///< RDS PS OK oder RDS RT OK
         Error,          ///< FEHLER <Kennung>
         Test            ///< Antwort des Leitungstests (ZAEHLEN LAEUFT, ERGEBNIS ...), im Protokollbetrieb ohne Wirkung
@@ -342,7 +398,7 @@ namespace BtProtocol
         bool muted = true;                   ///< Bei MuteDone: STUMM AN
         uint32_t rate = 0;                   ///< Bei RateDone: Quellrate in Hz
         uint8_t level = 0;                   ///< Bei VolumeDone und HeadphoneLevel: Kopfhörerlautstärke 0..HeadphoneMax
-        UkwView ukw;                         ///< Bei UkwReport
+        UkwView ukw;                         ///< Bei UkwReport. Bei UkwFrequencyDone gilt nur khz, bei UkwPowerDone nur power
     };
 
     /** @brief Liest eine Dezimalzahl ohne Vorzeichen mit 1 bis digits Ziffern bis zum Zeilenende. @return false bei jedem anderen Text oder einem Wert über maximum. */
@@ -639,21 +695,23 @@ namespace BtProtocol
                 return false;
             message.kind = Reply::Status;
         }
-        else if (strcmp(line, UkwOn) == 0 || strcmp(line, UkwOff) == 0 || strcmp(line, "RDS PS OK") == 0 || strcmp(line, "RDS RT OK") == 0)
+        else if (strcmp(line, UkwOn) == 0 || strcmp(line, UkwOff) == 0 || strcmp(line, "RDS PS OK") == 0 || strcmp(line, "RDS RT OK") == 0 || strcmp(line, "RDS CT OK") == 0)
             message.kind = line[0] == 'R' ? Reply::RdsDone : Reply::UkwDone;
         else if ((rest = after(line, "UKW FREQ ")))
         {
             uint32_t value = 0;
             if (!readNumber(rest, 6, UkwMaxKhz, value) || !validUkwKhz(value))
                 return false;
-            message.kind = Reply::UkwDone;
+            message.kind = Reply::UkwFrequencyDone;
+            message.ukw.khz = value;
         }
         else if ((rest = after(line, "UKW LEISTUNG ")))
         {
             uint32_t value = 0;
             if (!readNumber(rest, 2, UkwMaxPower, value))
                 return false;
-            message.kind = Reply::UkwDone;
+            message.kind = Reply::UkwPowerDone;
+            message.ukw.power = static_cast<uint8_t>(value);
         }
         else if ((rest = after(line, UkwReply)))
         {
@@ -768,6 +826,12 @@ namespace BtProtocol
         case Reply::UkwReport:
             view.ukw = message.ukw;
             return false;
+        case Reply::UkwFrequencyDone:
+            view.ukw.khz = message.ukw.khz;
+            return false;
+        case Reply::UkwPowerDone:
+            view.ukw.power = message.ukw.power;
+            return false;
         case Reply::Error:
             memcpy(view.error, message.text, sizeof(view.error));
             return false;
@@ -799,6 +863,12 @@ namespace BtProtocol
             m_rate = 0;
             m_volume = -1;
             m_volumeAcks = 0;
+        }
+
+        /** @brief Der Pico hat sich selbst stumm geschaltet: nach einem gescheiterten oder abgebrochenen Verbindungsversuch, mit GETRENNT ohne vorherige Verbindung. Ein Wunsch „Ton frei“ geht damit erneut hinaus, Rate und Lautstärke gelten weiter als gesendet. */
+        void noteMuted()
+        {
+            m_known = m_muted = true;
         }
 
         /**
@@ -877,9 +947,13 @@ namespace BtProtocol
         const char *rt = "";    ///< Radiotext
         uint32_t psVersion = 0; ///< Zählt jede Änderung von ps, 0 heißt noch nie gesetzt
         uint32_t rtVersion = 0; ///< Ebenso für rt
+        uint32_t utc = 0;       ///< Systemzeit in ganzen Sekunden seit 1.1.1970 UTC, vor MinClockUtc gilt sie als nicht gestellt
+        uint16_t clockMs = 0;   ///< Millisekunden in der laufenden Sekunde von utc
+        int32_t offset = 0;     ///< Ortszeitversatz der eingestellten Zeitzone in Sekunden (localOffset())
+        uint32_t nowMs = 0;     ///< millis() beim Ablesen von utc
     };
 
-    /** @brief Gleicht den UKW-Modulator mit dem Wunsch des Tab5 ab, eine Zeile je Aufruf, nur mit erkanntem Modulator: erst AUS, falls er ausgehen soll, dann Frequenz, Leistung und RDS-Texte, zuletzt AN. So startet er nie mit alten Werten. */
+    /** @brief Gleicht den UKW-Modulator mit dem Wunsch des Tab5 ab, eine Zeile je Aufruf, nur mit erkanntem Modulator: erst AUS, falls er ausgehen soll, dann Frequenz, Leistung, RDS-Texte und Uhrzeit, zuletzt AN. So startet er nie mit alten Werten. */
     class UkwSync
     {
     public:
@@ -892,10 +966,13 @@ namespace BtProtocol
             m_power = -1;
             m_psVersion = 0;
             m_rtVersion = 0;
+            m_clock = ClockSent::Nothing;
         }
 
         /**
          * @brief Liefert die nächste fällige Zeile und merkt sie als gesendet.
+         *
+         * Die Uhrzeit geht nur bei gestellter Systemzeit hinaus und nur in den ersten ClockWindowMs einer Sekunde: nach forget(), bei jedem Wechsel des Versatzes (Zeitzone, Sommerzeit), nach einem Sprung der Systemzeit um ClockJumpS und sonst alle ClockResendMs. Ist der Versatz in RDS nicht darstellbar, löscht „RDS CT“ einmal die Uhr des Pico. Ohne gestellte Zeit sendet das Tab5 nichts, eine Uhr des Pico aus einer früheren Sitzung läuft dann weiter.
          * @param wish Wunsch des Tab5
          * @param present Der Pico meldet einen Modulator, sonst wird nichts gesendet
          * @param line Ziel für die Zeile ohne Zeilenende
@@ -935,6 +1012,8 @@ namespace BtProtocol
                 textLine(RdsRt, wish.rt, line);
                 return true;
             }
+            if (clockLine(wish, line))
+                return true;
             if (!m_known || m_on != wish.enabled)
             {
                 m_known = true;
@@ -953,12 +1032,55 @@ namespace BtProtocol
             encodeText(text, line + used, sizeof(line) - static_cast<size_t>(used));
         }
 
+        /** @brief Was seit forget() zuletzt als Uhrzeit hinausging. */
+        enum class ClockSent : uint8_t
+        {
+            Nothing, ///< Noch nichts
+            Time,    ///< Eine Zeit
+            Cleared  ///< „RDS CT“ ohne Zeit
+        };
+
+        /** @brief Baut die fällige Uhrzeitzeile, Regeln bei next(). @return false, wenn keine fällig ist. */
+        bool clockLine(const UkwWish &wish, char (&line)[MaxLine + 1])
+        {
+            if (wish.utc < MinClockUtc)
+                return false;
+            int8_t halfHours = 0;
+            if (!rdsHalfHours(wish.offset, halfHours))
+            {
+                if (m_clock == ClockSent::Cleared)
+                    return false;
+                m_clock = ClockSent::Cleared;
+                snprintf(line, sizeof(line), "%s", RdsCt);
+                return true;
+            }
+            if (wish.clockMs >= ClockWindowMs)
+                return false;
+            if (m_clock == ClockSent::Time && halfHours == m_clockHalfHours && wish.nowMs - m_clockAtMs < ClockResendMs)
+            {
+                // Beide Zeiten fallen in die ersten ClockWindowMs ihrer Sekunde, ohne Sprung weichen sie um höchstens eine Sekunde ab.
+                const int64_t drift = static_cast<int64_t>(wish.utc) - m_clockUtc - (wish.nowMs - m_clockAtMs) / 1000;
+                if (drift > -ClockJumpS && drift < ClockJumpS)
+                    return false;
+            }
+            m_clock = ClockSent::Time;
+            m_clockUtc = wish.utc;
+            m_clockAtMs = wish.nowMs;
+            m_clockHalfHours = halfHours;
+            snprintf(line, sizeof(line), "%s %lu %c%d", RdsCt, static_cast<unsigned long>(wish.utc), halfHours < 0 ? '-' : '+', halfHours < 0 ? -halfHours : halfHours);
+            return true;
+        }
+
         bool m_known = false;     ///< AN oder AUS wurde seit forget() gesendet
         bool m_on = false;        ///< Zuletzt gesendet: an
         uint32_t m_khz = 0;       ///< Zuletzt gesendete Frequenz, 0 ohne
         int m_power = -1;         ///< Zuletzt gesendete Leistung, -1 ohne
         uint32_t m_psVersion = 0; ///< Version des gesendeten Programmnamens
         uint32_t m_rtVersion = 0; ///< Version des gesendeten Radiotexts
+        ClockSent m_clock = ClockSent::Nothing; ///< Zuletzt gesendete Uhrzeitzeile
+        uint32_t m_clockUtc = 0;  ///< Zuletzt gesendete Zeit
+        uint32_t m_clockAtMs = 0; ///< millis() dazu
+        int8_t m_clockHalfHours = 0; ///< Zuletzt gesendeter Versatz
     };
 
     /** @brief Zugriff des Leitungstests auf Leitungen und UART. Auf dem Tab5 BtSender, im Hosttest eine Attrappe. Zu Beginn sind alle Leitungen Eingänge mit Pull-down. */

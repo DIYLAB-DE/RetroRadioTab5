@@ -4,7 +4,7 @@
 
 // Registerfolge nach M5Unified 0.2.25, M5Unified::_speaker_enabled_cb_tab5.
 // Copyright (c) 2021 M5Stack, MIT-Lizenz: referenz/M5Unified-LICENSE.
-// Anpassungen: 32 Bit, 256fs, Start stumm und analoge Ausgangsverstärkung 0 dB.
+// Anpassungen: 32 Bit, 256fs, Start stumm mit größter Dämpfung des DAC und analoge Ausgangsverstärkung 0 dB.
 namespace
 {
     constexpr uint8_t DacPowerRegister = 0x04;  ///< ES8388-Register der DAC-Versorgung
@@ -22,14 +22,14 @@ namespace
         uint8_t value;
     };
 
-    /** @brief Registerfolge für den Radiobetrieb in Schreibreihenfolge: Soft-Reset, Versorgung, Format- und Ausgangsregister, zuletzt ein Reset der DAC-Zustandsmaschine. prepareRadioCodec liest die Register 0x02, 0x04, 0x08 und 0x17..0x19 zurück. */
+    /** @brief Registerfolge für den Radiobetrieb in Schreibreihenfolge: Soft-Reset, Versorgung, Format- und Ausgangsregister, zuletzt ein Reset der DAC-Zustandsmaschine. prepareRadioCodec liest die Register 0x02, 0x04, 0x08 und 0x17..0x1b zurück. */
     constexpr CodecRegister RadioRegisters[] = {
-        {0x00, 0x80}, {0x00, 0x00}, {0x00, 0x00}, {0x00, 0x0e}, {0x01, 0x00}, {0x02, 0x0a}, {0x03, 0xff}, {0x04, 0x3c}, {0x05, 0x00}, {0x06, 0x00}, {0x07, 0x7c}, {0x08, 0x00}, {0x17, Tab5Board::DacWordLength}, {0x18, 0x02}, // DACFsRatio=00010: 256fs. Takte kommen vom P4.
+        {0x00, 0x80}, {0x00, 0x00}, {0x00, 0x00}, {0x00, 0x0e}, {0x01, 0x00}, {0x02, 0x0a}, {0x03, 0xff}, {0x04, 0x3c}, {0x05, 0x00}, {0x06, 0x00}, {0x07, 0x7c}, {0x08, 0x00}, {0x17, Tab5Board::DacFormat}, {0x18, 0x02}, // DACFsRatio=00010: 256fs. Takte kommen vom P4.
         {0x19, 0x24}, // Soft-Ramp und DAC-Mute bleiben aktiv.
-        {0x1a, 0x00},
-        {0x1b, 0x00},
+        {Tab5Board::CodecVolumeLeftRegister, Tab5Board::CodecSilent}, // Der DAC bleibt bis zur Freigabe bei -96 dB. Erst unmuteRadio stellt die Dämpfung der Knopfstellung, weil der Tonstrom mit vollem Pegel ankommt.
+        {Tab5Board::CodecVolumeRightRegister, Tab5Board::CodecSilent},
         {0x1c, 0x08},
-        {0x1d, 0x00},
+        {Tab5Board::CodecMonoRegister, 0x00},
         {0x26, 0x00},
         {0x27, 0xb8},
         {0x2a, 0xb8},
@@ -61,6 +61,13 @@ namespace
             return false;
         }
         return codecRegisterMatches(DacPowerRegister, DacPowerDown) && codecRegisterMatches(ChipPowerRegister, ChipPowerDown);
+    }
+
+    /** @brief Stellt im DAC die Monomischung für den Lautsprecher oder Stereo für die Buchse und liest das Register zurück. @param mono true mischt beide Kanäle zu (L+R)/2. @return true, wenn das Register den Wert bestätigt. */
+    bool setCodecMono(bool mono)
+    {
+        const uint8_t value = mono ? Tab5Board::CodecMonoMask : 0;
+        return M5.In_I2C.writeRegister8(Tab5Board::CodecAddress, Tab5Board::CodecMonoRegister, value, Tab5Board::I2cFrequency) && codecRegisterMatches(Tab5Board::CodecMonoRegister, value);
     }
 }
 
@@ -97,18 +104,18 @@ bool Tab5Board::prepareRadioCodec()
     }
     // Der Ausgang schwingt nach dem Start der Zustandsmaschine ein, der Aufrufer gibt den Verstärker direkt danach frei.
     m5gfx::delay(StmStartSettleMs);
-    const bool verified = codecRegisterMatches(0x02, 0x0a) && codecRegisterMatches(0x08, 0x00) && codecRegisterMatches(0x17, DacWordLength) && codecRegisterMatches(0x18, 0x02) && codecRegisterMatches(0x19, 0x24) && codecRegisterMatches(0x04, 0x3c);
+    const bool verified = codecRegisterMatches(0x02, 0x0a) && codecRegisterMatches(0x08, 0x00) && codecRegisterMatches(0x17, DacFormat) && codecRegisterMatches(0x18, 0x02) && codecRegisterMatches(0x19, 0x24) && codecRegisterMatches(CodecVolumeLeftRegister, CodecSilent) && codecRegisterMatches(CodecVolumeRightRegister, CodecSilent) && codecRegisterMatches(0x04, 0x3c);
     if (!verified)
         muteRadio();
     return verified;
 }
 
-bool Tab5Board::unmuteRadio(bool speaker)
+bool Tab5Board::unmuteRadio(bool speaker, uint8_t attenuation)
 {
-    if (!codecRegisterMatches(0x17, DacWordLength) || !codecRegisterMatches(0x18, 0x02) || !codecRegisterMatches(0x04, 0x3c))
+    if (!codecRegisterMatches(0x17, DacFormat) || !codecRegisterMatches(0x18, 0x02) || !codecRegisterMatches(0x04, 0x3c))
         return false;
-    // Ohne Lautsprecher bleibt der Verstärker aus dem vorangegangenen Power-down aus.
-    if (!M5.In_I2C.bitOff(CodecAddress, CodecMuteRegister, CodecMuteMask, I2cFrequency) || (speaker && !M5.In_I2C.bitOn(ExpanderAddress, ExpanderOutputRegister, SpeakerMask, I2cFrequency)))
+    // Kanalwahl und Dämpfung stehen bestätigt, bevor der DAC hörbar wird. Ohne Lautsprecher bleibt der Verstärker aus dem vorangegangenen Power-down aus.
+    if (!setCodecMono(speaker) || !setRadioVolume(attenuation) || !M5.In_I2C.bitOff(CodecAddress, CodecMuteRegister, CodecMuteMask, I2cFrequency) || (speaker && !M5.In_I2C.bitOn(ExpanderAddress, ExpanderOutputRegister, SpeakerMask, I2cFrequency)))
     {
         muteRadio();
         return false;
@@ -116,9 +123,20 @@ bool Tab5Board::unmuteRadio(bool speaker)
     return true;
 }
 
+bool Tab5Board::setRadioVolume(uint8_t attenuation)
+{
+    if (attenuation > CodecSilent)
+        attenuation = CodecSilent;
+    if (!M5.In_I2C.writeRegister8(CodecAddress, CodecVolumeLeftRegister, attenuation, I2cFrequency) || !M5.In_I2C.writeRegister8(CodecAddress, CodecVolumeRightRegister, attenuation, I2cFrequency))
+        return false;
+    return codecRegisterMatches(CodecVolumeLeftRegister, attenuation) && codecRegisterMatches(CodecVolumeRightRegister, attenuation);
+}
+
 bool Tab5Board::setSpeaker(bool on)
 {
-    return on ? M5.In_I2C.bitOn(ExpanderAddress, ExpanderOutputRegister, SpeakerMask, I2cFrequency) : M5.In_I2C.bitOff(ExpanderAddress, ExpanderOutputRegister, SpeakerMask, I2cFrequency);
+    if (on)
+        return setCodecMono(true) && M5.In_I2C.bitOn(ExpanderAddress, ExpanderOutputRegister, SpeakerMask, I2cFrequency);
+    return M5.In_I2C.bitOff(ExpanderAddress, ExpanderOutputRegister, SpeakerMask, I2cFrequency) && setCodecMono(false);
 }
 
 bool Tab5Board::readSpeaker(bool &on)
@@ -163,6 +181,20 @@ bool Tab5Board::setBusPower(bool on)
     // Der Pegel am Pin bestätigt, dass der interne Pull gegen die Beschaltung von EXT5V_EN ankommt.
     uint8_t level = 0;
     return latch && M5.In_I2C.readRegister(ExpanderAddress, ExpanderInputRegister, &level, 1, I2cFrequency) && static_cast<bool>(level & BusPowerMask) == on;
+}
+
+bool Tab5Board::powerOff()
+{
+    bool ok = true;
+    for (int edge = 0; ok && edge < PowerOffEdges; ++edge)
+    {
+        ok = (edge & 1) ? M5.In_I2C.bitOn(Expander2Address, ExpanderOutputRegister, PowerOffMask, I2cFrequency) : M5.In_I2C.bitOff(Expander2Address, ExpanderOutputRegister, PowerOffMask, I2cFrequency);
+        m5gfx::delay(PowerOffEdgeMs);
+    }
+    // Ab hier läuft das Tab5 trotz der Folge weiter, sie endet mit High.
+    if (ok)
+        m5gfx::delay(PowerOffSettleMs);
+    return M5.In_I2C.bitOff(Expander2Address, ExpanderOutputRegister, PowerOffMask, I2cFrequency) && ok;
 }
 
 bool Tab5Board::readCodecRegister(uint8_t address, uint8_t &value)

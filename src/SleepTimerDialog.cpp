@@ -128,6 +128,11 @@ void SleepTimerDialog::getRemainingTime(int &minutes, int &seconds) const
     seconds = remaining % 60;
 }
 
+uint32_t SleepTimerDialog::totalSeconds() const
+{
+    return sleepTimerActive ? sleepTimerDuration / 1000 : 0;
+}
+
 void SleepTimerDialog::update()
 {
     // Der Countdown läuft auch bei geschlossenem Dialog weiter

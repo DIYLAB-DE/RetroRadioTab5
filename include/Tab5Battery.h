@@ -49,6 +49,7 @@ namespace Tab5Battery
         uint16_t chargedMah = 0;  ///< Seit dem Anstecken geladene Ladung
         bool full = false;        ///< Ladeschluss erkannt
         bool learning = false;    ///< Die laufende Ladung begann fast leer im Akkubetrieb und kann die Akkugröße liefern
+        bool empty = false;       ///< Akku leer, allein aus der Messung und auch während einer Simulation: Im Akkubetrieb lag die geglättete Ruhespannung 30 Messungen in Folge höchstens bei 6400 mV. Bleibt bis zum Strom von außen
         Calibration calibration;  ///< Geltende Kennwerte des Akkus
     };
 
@@ -58,7 +59,7 @@ namespace Tab5Battery
     /**
      * @brief Beobachtet die Messwerte über ein Fenster und leitet daraus den Anzeigezustand ab. Alle Aufrufe aus demselben Task.
      *
-     * Der Ladestand wird mitgezählt (Strom mal Zeit, bezogen auf die Akkugröße). Im Akkubetrieb führt ihn die Ruhespannung langsam nach, fast leer schnell. Beim Laden zählt allein der Strom, weil die Spannung dann nichts über den Füllstand sagt. Der Ladeschluss setzt ihn auf 100 %. Eine Ladung von höchstens 20 % bis zum Ladeschluss liefert die Akkugröße, jeder Wechsel der Stromquelle den Innenwiderstand.
+     * Der Ladestand wird mitgezählt (Strom mal Zeit, bezogen auf die Akkugröße). Im Akkubetrieb führt ihn die Ruhespannung langsam nach, fast leer schnell. Beim Laden zählt allein der Strom, weil die Spannung dann nichts über den Füllstand sagt. Der Ladeschluss setzt ihn auf 100 %. Eine Ladung von höchstens 20 % bis zum Ladeschluss liefert die Akkugröße, jeder Wechsel der Stromquelle den Innenwiderstand. Den leeren Akku meldet allein die Ruhespannung, unabhängig vom Zähler.
      */
     class Monitor
     {
@@ -98,6 +99,8 @@ namespace Tab5Battery
         bool m_full = false, m_learning = false, m_changed = false; ///< Ladeschluss erkannt, Ladung taugt zum Lernen der Akkugröße, neue Kennwerte liegen zum Speichern bereit
         uint16_t m_fullStreak = 0, m_idleStreak = 0;                ///< Messungen in Folge mit Ladeschluss laut Ladestatus und mit versiegtem Ladestrom
         uint32_t m_batterySeconds = 0;                              ///< Messungen im Akkubetrieb seit dem Erkennen, als Beleg für einen brauchbaren Startwert
+        uint8_t m_emptyStreak = 0;                                  ///< Messungen in Folge im Akkubetrieb mit der Ruhespannung eines leeren Akkus
+        bool m_empty = false;                                       ///< Akku leer erkannt, gilt bis zum Strom von außen
         float m_chargedMah = 0.0f, m_startLevel = 0.0f;             ///< Ladung seit dem Anstecken und Ladestand in diesem Moment
         uint8_t m_settle = 0;                                       ///< Messungen bis zur Auswertung des Innenwiderstands nach einem Wechsel der Stromquelle, 0 = keine offen
         float m_beforeVolts = 0.0f, m_beforeAmps = 0.0f;            ///< Mittel von Spannung und Strom vor dem Wechsel der Stromquelle

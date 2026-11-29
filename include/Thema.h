@@ -42,7 +42,7 @@ enum class Rolle : uint8_t
     GemStummSymbol, ///< Stummsymbol im Lautstärkeregler
     GemHausSymbol, ///< Haus-Symbol für die Rückkehr ins Hauptmenü (Taste unten rechts, Sleep-Timer), im Original die Farbe der AUS-Taste des Hauptmenüs
     // Uhren (Radio, SD-Player und Fußzeile der Einstellungen)
-    UhrTimerBogen, ///< Schlaftimer-Bogen der Uhren
+    UhrTimerBogen, ///< Schlaftimer-Bogen der Analoguhr und Restzeitbalken der Digitaluhr
     UhrTimerZahl, ///< Restzeitzahlen des Timers
     UhrAnalogMarken, ///< Stundenmarken der Analoguhr
     UhrAnalogZeiger, ///< Zeiger und Ziffern 12/3/6/9 der Analoguhr

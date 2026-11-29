@@ -108,7 +108,9 @@ private:
     void unrouteI2s(const char *reason);
     /** @brief Sendet die fälligen Zeilen aus BtProtocol::OutputSync. */
     void syncOutput();
-    /** @brief Sendet die fälligen Zeilen aus BtProtocol::UkwSync, nur solange der Pico einen Modulator meldet. */
+    /** @brief Beginnt die Sitzung mit einem frisch gestarteten oder neu geöffneten Pico: vergisst den gesendeten Stand von Ton und UKW samt Uhrzeit, setzt die Ansicht zurück und fragt STATUS und UKW. Nach dem Öffnen der UART und nach einer Begrüßung, die der Pico ohne Anfrage sendet. @param stand Firmwarestand aus der Begrüßung. */
+    void startSession(const char (&stand)[BtProtocol::StandCapacity]);
+    /** @brief Sendet die fälligen Zeilen aus BtProtocol::UkwSync, nur solange der Pico einen Modulator meldet. Liest dafür die Systemzeit, den Ortszeitversatz mit localtime_r() nur einmal je Sekunde. */
     void syncUkw();
     /** @brief Sendet eine Befehlszeile mit Zeilenende und loggt sie als „BT -> ...“. */
     void sendLine(const char *line);
@@ -149,6 +151,8 @@ private:
     char m_rdsName[BtProtocol::RdsTextBytes] = {};              ///< Programmname für RDS, unter m_lock
     char m_rdsText[BtProtocol::RdsTextBytes] = {};              ///< Radiotext für RDS, unter m_lock
     uint32_t m_rdsNameVersion = 0, m_rdsTextVersion = 0;        ///< Zählen jede Änderung der Texte, unter m_lock, 0 heißt nie gesetzt
+    int64_t m_clockSecond = -1;                                 ///< Sekunde der Systemzeit, zu der m_clockOffset gilt, nur im Task
+    int32_t m_clockOffset = 0;                                  ///< Ortszeitversatz in Sekunden zu m_clockSecond, nur im Task
     bool m_routeRefused = false;                                ///< routeI2s() scheiterte für die laufende Verbindung, nur im Task
     bool m_uartOpen = false;                                    ///< UART-Treiber installiert, nur im Task
     uint32_t m_nextProbeMs = 0;                                 ///< Frühester nächster HALLO-Versuch, nur im Task

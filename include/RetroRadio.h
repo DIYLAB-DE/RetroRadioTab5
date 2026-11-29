@@ -242,8 +242,8 @@ private:
     void drawBattery(bool fresh);
     /** @brief Zeichnet eine analoge Uhr aus dem zentralen Zeitstatus. */
     void drawAnalogClock(UiCanvas *sprite, int &lastDrawnSecond, int32_t x, int32_t y, int remainingMinutes, int remainingSeconds);
-    /** @brief Zeichnet eine digitale Uhr aus dem zentralen Zeitstatus. */
-    void drawDigitalClock(UiCanvas *sprite, int &lastDrawnSecond, int32_t x, int32_t y, int remainingMinutes, int remainingSeconds);
+    /** @brief Zeichnet eine digitale Uhr aus dem zentralen Zeitstatus, bei laufendem Sleep-Timer rechts daneben einen Balken und darunter die Restzeit. @param timerTotalSeconds Gewählte Dauer des Timers in Sekunden, sie entspricht dem vollen Balken. */
+    void drawDigitalClock(UiCanvas *sprite, int &lastDrawnSecond, int32_t x, int32_t y, int remainingMinutes, int remainingSeconds, int timerTotalSeconds);
     /** @brief Ermittelt den Tastenindex für die logische Trefferposition. */
     int hitButton(int x, int y) const;
     /** @brief Verpackt eine Anforderung mit Revision und Identität. */

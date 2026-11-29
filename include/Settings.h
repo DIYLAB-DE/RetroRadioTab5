@@ -402,6 +402,8 @@ private:
     RequestType m_previewType = RequestType::None;  ///< Art der offenen Vorschau
     uint8_t m_profile = 0;                          ///< Gewähltes WLAN-Profil
     int m_touchOwner = 0;                           ///< Besitzer des laufenden Kontakts: 0 niemand, 1 Wischen der Auswahlliste, -1 gesperrt bis zum Loslassen
+    int m_repeatId = -1, m_repeatX = 0, m_repeatY = 0; ///< Gehaltenes Ziel, dessen Schritt sich wiederholt (-1 ohne), und die letzte Kontaktposition dazu
+    uint32_t m_repeatSince = 0, m_repeatAt = 0;     ///< Beginn des Haltens und Zeit des nächsten Schritts in ms aus update()
     bool m_modalOnly = false;                       ///< Nächstes Bild zeichnet nur den Dialog
     bool m_ready = false, m_visible = false, m_loaded = false, m_haveStatus = false, m_dirty = true, m_conflict = false, m_footerOnly = false; ///< Ressourcen angelegt. Ansicht sichtbar. Konfiguration übernommen. Status übernommen. Neuzeichnen nötig. Zentral wurde ein neuerer Stand gemeldet, während ein lokaler Entwurf offen ist. Nächstes Bild zeichnet nur die Fußzeile
     bool m_tested[ProfileCount] = {}; ///< Profil seit der letzten Änderung erfolgreich getestet
@@ -509,6 +511,8 @@ private:
     bool btToggleEnabled() const;
     /** @brief Prüft, ob die UKW-Seite bedienbar ist: Fähigkeit und Speichern vorhanden. Der Modulator selbst muss dafür nicht da sein, die Werte gelten, sobald er kommt. */
     bool ukwEditable() const;
+    /** @brief Wiederholt den Schritt eines gehaltenen Frequenz-Buttons der UKW-Seite: nach REPEAT_DELAY_MS langsam, nach REPEAT_FAST_AFTER_MS schnell. Fällige Schritte, die während des Zeichnens aufgelaufen sind, gehen zusammen als eine Vorschau hinaus. Endet beim Loslassen, wenn der Kontakt den Button verlässt, ein Dialog aufgeht oder die Bandgrenze erreicht ist. Aus update(). @param now Zentrale Millisekunden. */
+    void serviceRepeat(uint32_t now);
     /** @brief Schreibt den Zustand der UKW-Zeile: nicht angeschlossen, aus, startet, sendet auf <Frequenz> (stumm). @param text Ziel, mindestens 48 Byte. */
     void ukwStatusText(char *text, size_t size) const;
     /** @brief Schreibt die Frequenz khz als „87,5 MHz“ bzw. „87.5 MHz“ nach Sprache. */

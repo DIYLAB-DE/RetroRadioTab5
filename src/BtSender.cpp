@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <algorithm>
 #include <cstdio>
+#include <ctime>
 #include <driver/gpio.h>
 #include <driver/uart.h>
 #include <esp32-hal-periman.h>
@@ -10,6 +11,7 @@
 #include <esp_rom_gpio.h>
 #include <soc/gpio_sig_map.h>
 #include <soc/i2s_periph.h>
+#include <sys/time.h>
 
 namespace
 {
@@ -320,22 +322,29 @@ void BtSender::probe()
     }
     m_quietLogged = false;
     m_reader = LineReader();
+    LOG_PLAIN_F("BT PICO verbunden, Stand=%s", stand);
+    m_nextPresenceMs = millis() + PresenceIntervalMs;
+    m_lowChecks = 0;
+    startSession(stand);
+}
+
+void BtSender::startSession(const char (&stand)[BtProtocol::StandCapacity])
+{
+    using namespace BtProtocol;
     m_sync.forget();
+    m_ukwSync.forget();
     m_routeRefused = false;
     m_connected.store(false);
+    m_wantVolume.store(-1);
     taskENTER_CRITICAL(&m_lock);
     m_status.present = true;
-    memcpy(m_status.stand, stand, sizeof(stand));
+    memcpy(m_status.stand, stand, sizeof(m_status.stand));
     m_status.link = LinkView();
     m_version.store(++m_status.version);
     taskEXIT_CRITICAL(&m_lock);
     m_present.store(true);
-    LOG_PLAIN_F("BT PICO verbunden, Stand=%s", stand);
-    m_nextPresenceMs = millis() + PresenceIntervalMs;
-    m_lowChecks = 0;
     sendLine(Query);
     // Ein Pico vor Stand 5.3 antwortet FEHLER UNBEKANNT, die UKW-Seite zeigt dann „nicht angeschlossen“.
-    m_ukwSync.forget();
     sendLine(Ukw);
 }
 
@@ -402,12 +411,17 @@ void BtSender::handleLine(const char *line)
         return;
     }
     LOG_PLAIN_F("BT PICO %s", line);
+    // Eine Begrüßung ohne Anfrage sendet der Pico nach seinem eigenen Neustart, den die Prüfung des Ruhepegels nicht bemerkt hat. Er beginnt stumm, ohne Rate, ohne Verbindung und mit den Vorgaben des Modulators: Die Ansicht beginnt neu, alle Wünsche gehen erneut hinaus.
+    if (message.kind == BtProtocol::Reply::Hello)
+    {
+        LOG_PLAIN_F("BT PICO neu gestartet, Stand=%s", message.text);
+        startSession(message.text);
+        return;
+    }
     if (message.kind == BtProtocol::Reply::VolumeDone)
         m_sync.volumeAcked();
     const bool wasConnected = m_status.link.state == BtProtocol::LinkState::Connected, ukwWasPresent = m_status.link.ukw.present();
     taskENTER_CRITICAL(&m_lock);
-    if (message.kind == BtProtocol::Reply::Hello)
-        memcpy(m_status.stand, message.text, sizeof(m_status.stand));
     const bool confirm = BtProtocol::apply(m_status.link, message);
     m_version.store(++m_status.version);
     taskEXIT_CRITICAL(&m_lock);
@@ -416,6 +430,9 @@ void BtSender::handleLine(const char *line)
     // Der Pico beginnt jede Verbindung stumm, Stumm- und Ratenstand gehen danach erneut hinaus.
     if (!wasConnected && connected)
         m_sync.forget();
+    // Auch ein gescheiterter oder abgebrochener Verbindungsversuch macht den Pico stumm, mit optischem Ausgang und UKW-Modulator. Der Tonwunsch geht deshalb erneut hinaus. Das Ende einer bestehenden Verbindung schaltet das Tab5 selbst stumm.
+    if (message.kind == BtProtocol::Reply::Disconnected && !wasConnected)
+        m_sync.noteMuted();
     // Ein neu erkannter Modulator beginnt mit den Vorgaben des Pico. Frequenz, Leistung, Texte und Schalter gehen erneut hinaus.
     if (!ukwWasPresent && m_status.link.ukw.present())
         m_ukwSync.forget();
@@ -521,6 +538,24 @@ void BtSender::syncUkw()
     wish.power = m_wantUkwPower.load();
     wish.ps = name;
     wish.rt = text;
+    timeval now{};
+    gettimeofday(&now, nullptr);
+    wish.nowMs = millis();
+    // Ohne gestellte Systemzeit oder für einen Pico vor Stand 5.6 bleibt wish.utc 0, die Uhrzeitzeile entfällt.
+    if (now.tv_sec >= static_cast<time_t>(BtProtocol::MinClockUtc) && now.tv_sec <= static_cast<time_t>(UINT32_MAX) && BtProtocol::clockSupported(m_status.stand))
+    {
+        // Zeitzone und Sommerzeit wechseln höchstens zum Sekundenwechsel, localtime_r() genügt deshalb einmal je Sekunde.
+        if (now.tv_sec != m_clockSecond)
+        {
+            tm local{};
+            localtime_r(&now.tv_sec, &local);
+            m_clockSecond = now.tv_sec;
+            m_clockOffset = BtProtocol::localOffset(now.tv_sec, local);
+        }
+        wish.utc = static_cast<uint32_t>(now.tv_sec);
+        wish.clockMs = static_cast<uint16_t>(now.tv_usec / 1000);
+        wish.offset = m_clockOffset;
+    }
     char line[BtProtocol::MaxLine + 1];
     while (m_ukwSync.next(wish, true, line))
         sendLine(line);

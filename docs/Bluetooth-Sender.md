@@ -4,11 +4,11 @@
 
 Das Tab5 funkt WLAN über seinen ESP32-C6. Dieser Chip kann nur Bluetooth LE, Kopfhörer und Lautsprecher brauchen für Musik aber klassisches Bluetooth mit dem Audioprofil A2DP. Deshalb übernimmt ein kleiner externer ESP32 diese Aufgabe: ein **M5Stamp Pico** aus dem Stamp Pico DIY Kit. Das Tab5 liefert ihm den Ton über I2S und steuert ihn über eine serielle Leitung, beides über den M5-Bus auf der Rückseite. Bedient wird alles am Tab5 unter **Einstellungen -> Bluetooth** und **Einstellungen -> UKW**.
 
-Der Pico kann drei Dinge, die sich frei kombinieren lassen:
+Der Pico kann drei Dinge, die sich frei kombinieren lassen. Wann welcher Ausgang wie laut spielt, zeigt die Übersicht unter [Welcher Ausgang wie laut spielt](#welcher-ausgang-wie-laut-spielt).
 
 - **Bluetooth:** Ton an einen Bluetooth-Kopfhörer oder -Lautsprecher, die Lautstärke regelt der Drehknopf des Tab5.
 - **Optischer Ausgang:** ein TOSLINK-Sender am Pico gibt den Ton als S/PDIF an eine Anlage weiter.
-- **UKW-Modulator:** eine kleine Senderbaugruppe mit dem Chip QN8007 sendet den Ton samt RDS-Text an Radios im Haus.
+- **UKW-Modulator:** eine kleine Senderbaugruppe mit einem Chip der Reihe QN8006/QN8007 sendet den Ton an Radios im Haus, je nach Chip samt RDS-Text ([welche Chips gehen](#welche-chips-gehen)).
 
 Ohne Pico läuft RetroRadioTab5 ganz normal, die beiden Einstellungsseiten zeigen dann **nicht verfügbar** beziehungsweise **nicht angeschlossen**.
 
@@ -22,7 +22,7 @@ Ohne Pico läuft RetroRadioTab5 ganz normal, die beiden Einstellungsseiten zeige
 | Versorgung des Pico über den M5-Bus | Am Gerät geprüft |
 | Bluetooth-Lautsprecher statt Kopfhörer | Nicht geprüft |
 | Optischer Ausgang | Der Pico sendet am Ausgang, an einem Empfänger ist der Ton noch nicht geprüft |
-| UKW-Modulator | Firmware und Einstellungsseite fertig, ohne Baugruppe geprüft. Ton, RDS und Reichweite mit der Baugruppe sind noch nicht geprüft |
+| UKW-Modulator | Am Gerät geprüft mit QN8007 (Ton, RDS mit Sendername und Uhrzeit) und mit QN8007L (Ton, ohne RDS). QN8006 und QN8006L sind nach Datenblatt eingebaut und noch an keinem Chip geprüft. Die Reichweite ist nicht gemessen |
 | Pico flashen | Unter Linux geprüft, Windows und macOS nicht |
 
 ## Bauteile
@@ -35,7 +35,7 @@ Ohne Pico läuft RetroRadioTab5 ganz normal, die beiden Einstellungsseiten zeige
 | Jumper (Steckbrücke) | Trennstelle in der 5-V-Leitung, damit der Pico später gefahrlos am Programmieradapter geflasht werden kann |
 | USB-Datenkabel | Rechner zum Programmieradapter, ein reines Ladekabel reicht nicht |
 | TOSLINK-Sender, etwa Cliff FCR684208T (optional) | Optischer Ausgang |
-| UKW-Modulator-Baugruppe mit QN8007 und RDS (optional) | UKW-Sender für Radios im Haus |
+| UKW-Modulator-Baugruppe mit QN8007, QN8006, QN8007L oder QN8006L (optional) | UKW-Sender für Radios im Haus, mit QN8007 und QN8006 samt RDS ([welche Chips gehen](#welche-chips-gehen)) |
 
 Wer mehrere Sender baut, bekommt fünf Stamp Pico im Beutel als C050-B, etwa [bei DigiKey](https://www.digikey.de/de/products/detail/m5stack-technology-co-ltd/C050-B/15667526). Ein Programmieradapter ist dort nicht genannt, einer aus einem DIY Kit oder ein einzelnes [ESP32 Downloader Kit](https://docs.m5stack.com/en/accessory/esp32_downloader_kit) reicht für alle. Die Baugruppe für den UKW-Modulator ist kein Handelsprodukt, eine Bezugsquelle gibt es derzeit nicht.
 
@@ -76,7 +76,7 @@ Abbauen in umgekehrter Reihenfolge: Tab5 aus, Adapter ab, dann 5 V und Signale z
 
 Der Pico bekommt seine Firmware aus dem Unterordner [`bt-sender`](../bt-sender/README.md) dieses Projekts. Am einfachsten flashst Du ihn, bevor Du ihn verdrahtest. PlatformIO und das Projekt richtest Du dafür wie in der [Erstinstallation](RetroRadioTab5-Ersteinrichtung.md) ein.
 
-1. Stecke den Programmieradapter auf die kurze Sechserreihe des Pico (3V3, G1, G3, EN, G0, GND) und verbinde ihn per USB-Datenkabel mit dem Rechner. Hängt der Pico schon am Tab5, ziehe vorher den Jumper.
+1. Stecke den Programmieradapter auf die kurze Sechserreihe des Pico (3V3, G1, G3, EN, G0, GND) und verbinde ihn per USB-Datenkabel mit dem Rechner. Hängt der Pico schon am Tab5, schalte das Tab5 vorher aus und ziehe den Jumper. Danach darf das Tab5 wieder laufen.
 2. Öffne in VS Code über die Befehlspalette **PlatformIO: New Terminal** und zeige die seriellen Geräte an:
 
    ```text
@@ -91,7 +91,7 @@ Der Pico bekommt seine Firmware aus dem Unterordner [`bt-sender`](../bt-sender/R
    ```
 
 4. Warte auf **SUCCESS**. Der Adapter schaltet den Pico selbst in den Download-Modus, ein Tastendruck ist nicht nötig. Eine gespeicherte Kopplung bleibt beim Flashen erhalten.
-5. Ziehe den Adapter vom Pico ab. Hängt der Pico am Tab5, stecke erst danach den Jumper wieder und starte das Tab5 neu.
+5. Ziehe den Adapter vom Pico ab. Hängt der Pico am Tab5, schalte das Tab5 aus, stecke erst dann den Jumper wieder und schalte das Tab5 ein.
 
 Wer die Startmeldungen sehen möchte, liest sie bei gestecktem Adapter mit `pio device monitor -d bt-sender --port /dev/ttyACM0` mit. Die erste Zeile beginnt mit `START RetroRadio`.
 
@@ -115,25 +115,59 @@ Nach einem Neustart wartet der Pico kurz auf den gespeicherten Kopfhörer und ru
 - Solange ein Bluetooth-Gerät verbunden ist, schweigen Lautsprecher und Kopfhörerbuchse des Tab5.
 - Der Drehknopf in Radio und SD-Player zeigt und regelt die Lautstärke des Bluetooth-Geräts. Drückst Du eine Lautstärketaste am Kopfhörer, folgt der Knopf. Das setzt voraus, dass das Gerät seine Lautstärke meldet. Nach dem Trennen steht der Knopf wieder auf der Lautsprecherlautstärke.
 - Bluetooth verzögert den Ton um einen Bruchteil einer Sekunde. Visualisierungen und VU-Meter laufen dem Ton dann leicht voraus.
-- **Einstellungen -> Klang -> Lautsprecher** **Aus** schaltet auch den Ton zum Bluetooth-Gerät ab.
+- **Einstellungen -> Klang -> Lautsprecher** **Aus** schaltet nur den eingebauten Lautsprecher ab. Der Ton zum Bluetooth-Gerät bleibt.
 
 ## Optischer Ausgang
 
-Mit einem TOSLINK-Sender an G26 gibt der Pico den Ton als S/PDIF aus. Der Ausgang ist immer an, ohne Schalter. Er trägt, was der Lautsprecher spielt, mit der Lautstärke des Drehknopfs. Ist ein Bluetooth-Kopfhörer verbunden, kommt der optische Ausgang mit voller Lautstärke. Der Lautsprecher des Tab5 spielt weiter, es sei denn, Du schaltest ihn ab oder ein Kopfhörer steckt.
+Mit einem TOSLINK-Sender an G26 gibt der Pico den Ton als S/PDIF aus. Der Ausgang ist immer an, ohne Schalter. Er kommt immer in Stereo und mit vollem Pegel, unabhängig vom Drehknopf: Laut und leise stellst Du am Empfänger ein. Der Drehknopf regelt nur, was am Tab5 selbst spielt. Der Lautsprecher des Tab5 spielt dabei weiter, es sei denn, Du schaltest ihn unter **Einstellungen -> Klang -> Lautsprecher** ab oder ein Kopfhörer steckt. Alle Fälle stehen unter [Welcher Ausgang wie laut spielt](#welcher-ausgang-wie-laut-spielt).
 
 Die optische Abtastrate folgt der Quelle, meist 44,1 oder 48 kHz. Niedrigere Raten verdoppelt der Pico, höhere halbiert er, damit gängige Empfänger einrasten. Ohne Ton sendet er Stille, damit der Empfänger nicht abschaltet.
 
 ## UKW-Modulator
 
-Mit der UKW-Baugruppe sendet der Pico den Ton auf einer UKW-Frequenz. Radios im Haus zeigen dazu per RDS den Sendernamen und den laufenden Titel, beim SD-Player in der Form Interpret - Titel.
+Mit der UKW-Baugruppe sendet der Pico den Ton auf einer UKW-Frequenz. Mit einem Chip mit RDS zeigen Radios im Haus dazu den Sendernamen und den laufenden Titel, beim SD-Player in der Form Interpret - Titel. Ab Pico-Firmware 5.6 sendet er auch die Uhrzeit des Tab5 mit, Radios mit Uhr stellen sie danach, oft erst nach einigen Minuten.
 
 [![Einstellungsseite UKW](bilder/bedienung/einstellungen-ukw-klein.png)](bilder/bedienung/einstellungen-ukw.png)
 
-Auf der Seite **Einstellungen -> UKW** schaltest Du den **UKW-Sender** mit seinem Schalter ein. **Frequenz** reicht von 87,5 bis 108,0 MHz in Schritten von 0,1 MHz, ein Tipp auf den Wert öffnet die Tastatur. Wähle eine freie Frequenz, auf der kein anderer Sender zu hören ist. **Leistung** reicht von Stufe 0 bis 15. Ab Werk sind der Sender aus, 87,5 MHz und Stufe 0 eingestellt. Alle Änderungen wirken sofort, **speichern** behält sie über einen Neustart. Das Feld **Modulator** zeigt, ob die Baugruppe erkannt wurde und ob sie RDS kann.
+Auf der Seite **Einstellungen -> UKW** schaltest Du den **UKW-Sender** mit seinem Schalter ein. **Frequenz** reicht von 87,5 bis 108,0 MHz in Schritten von 0,1 MHz. Hältst Du **-** oder **+** fest, läuft die Frequenz von selbst weiter, erst langsam und nach zwei Sekunden schnell. Ein Tipp auf den Wert öffnet die Tastatur. Wähle eine freie Frequenz, auf der kein anderer Sender zu hören ist. **Leistung** reicht von Stufe 0 bis 15. Ab Werk sind der Sender aus, 87,5 MHz und Stufe 0 eingestellt. Alle Änderungen wirken sofort, **speichern** behält sie über einen Neustart. Das Feld **Modulator** zeigt, welcher Chip erkannt wurde und ob er RDS kann.
 
-Die Zeile unter dem Namen zeigt den Zustand, etwa **sendet auf 101,3 MHz**. Steht dort **stumm**, ist das Tab5 stumm geschaltet oder die Abtastrate der Quelle passt nicht: Der Chip nimmt nur 32, 40, 44,1 und 48 kHz an. Die Lautstärke folgt wie beim optischen Ausgang dem Drehknopf.
+Die Zeile unter dem Namen zeigt den Zustand, etwa **sendet auf 101,3 MHz**. Steht dort **stumm**, ist das Tab5 stumm geschaltet oder die Abtastrate der Quelle passt nicht: Der Chip nimmt nur 32, 40, 44,1 und 48 kHz an. Der Sender bekommt wie der optische Ausgang immer den vollen Pegel, unabhängig vom Drehknopf. Die Lautstärke stellst Du am Radio ein. Der Lautsprecher des Tab5 kann dabei leise mitspielen oder unter **Einstellungen -> Klang -> Lautsprecher** abgeschaltet sein. Alle Fälle stehen unter [Welcher Ausgang wie laut spielt](#welcher-ausgang-wie-laut-spielt).
+
+### Welche Chips gehen
+
+Der Pico erkennt den Chip der Baugruppe beim Start selbst. Einzustellen ist nichts.
+
+| Chip | RDS (Sendername, Titel, Uhrzeit) | Ab Pico-Firmware | Geprüft |
+| --- | --- | --- | --- |
+| QN8007 | ja | 5.4 | am Gerät |
+| QN8006 | ja | 5.7 | nur nach Datenblatt |
+| QN8007L | nein | 5.4 | am Gerät |
+| QN8006L | nein | 5.7 | nur nach Datenblatt |
+
+Die Chips ohne RDS senden den Ton genauso, das Radio zeigt dann nur die Frequenz. Maßgeblich ist, als was sich der Chip selbst meldet, nicht der Aufdruck: Eine Baugruppe mit dem Aufdruck 8006 meldete sich im Test als QN8007L. Die Seite **Einstellungen -> UKW** zeigt den erkannten Chip im Feld **Modulator**. Andere Chips steuert der Pico nicht an, die Seite zeigt dann **nicht angeschlossen**. Für QN8006 und QN8006L muss auf dem Pico mindestens die Firmware 5.7 laufen ([Pico flashen](#pico-flashen)).
 
 > **Reichweite und Vorschriften:** Die Baugruppe ist für wenige Meter gedacht. Halte die Leistung so klein wie möglich und beachte die gesetzlichen Grenzen für den Betrieb von UKW-Sendern in Deinem Land.
+
+## Welcher Ausgang wie laut spielt
+
+Der Lautstärkeknopf regelt nur, was am Tab5 selbst spielt: den eingebauten Lautsprecher, die Kopfhörerbuchse oder das Bluetooth-Gerät. Daraus folgt eine einfache Regel:
+
+> **Der Knopf macht Lautsprecher, Kopfhörer und Bluetooth-Gerät laut und leise. Optischer Ausgang und UKW-Sender laufen immer mit vollem Pegel und in Stereo.**
+
+| Zustand | Eingebauter Lautsprecher | Kopfhörerbuchse | Bluetooth-Gerät |
+| --- | --- | --- | --- |
+| **Lautsprecher An**, Buchse frei | spielt in Mono, Lautstärke am Knopf | frei | nicht verbunden |
+| Kopfhörer in der Buchse | still | spielt in Stereo, Lautstärke am Knopf | nicht verbunden |
+| **Lautsprecher Aus**, Buchse frei | still | frei | nicht verbunden |
+| Bluetooth-Gerät verbunden | still | still | spielt in Stereo, der Knopf regelt seine Lautstärke |
+
+Was das im Alltag heißt:
+
+- **UKW-Sender oder optischer Ausgang:** Laut und leise stellst Du am Radio oder an der Anlage ein. Der Lautsprecher des Tab5 kann dabei leise mitspielen. Soll er schweigen, stelle **Einstellungen -> Klang -> Lautsprecher** auf **Aus** und tippe **speichern**.
+- **Bluetooth:** Der Knopf in Radio und SD-Player regelt die Lautstärke des Bluetooth-Geräts. Optischer Ausgang und UKW-Sender laufen dabei mit vollem Pegel mit.
+- **Stumm:** Ein Tipp in die Mitte des Lautstärkeknopfs schaltet immer alle Ausgänge stumm. Der Knopf auf 0 macht dagegen nur Lautsprecher und Kopfhörerbuchse still.
+- **Klangregelung:** Tiefen, Mitten, Höhen, Balance und Basisbreite wirken auf alle Ausgänge. Hebst Du einen Klangregler an, sinkt der Pegel am optischen Ausgang und am UKW-Sender um denselben Betrag, damit nichts verzerrt.
+- **Loudness:** Sie richtet sich nach dem Knopf und wirkt wie die Klangregelung auf alle Ausgänge, solange am Tab5 selbst etwas spielt. Mit **Lautsprecher** **Aus** und freier Kopfhörerbuchse bleibt sie ohne Wirkung.
 
 ## Technische Beschreibung
 

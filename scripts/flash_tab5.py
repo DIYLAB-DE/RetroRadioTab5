@@ -156,6 +156,27 @@ def image_revisions(header):
     return struct.unpack_from("<HH", header, 15)
 
 
+def core_revisions(sdkconfig):
+    """Liest aus der sdkconfig der Kernbibliotheken, für welche Chiprevision sie gebaut sind. @return (von, bis) in Hundertsteln."""
+    text = Path(sdkconfig).read_text(encoding="utf-8")
+    values = [re.search(rf"^CONFIG_ESP_REV_{name}_FULL=(\d+)$", text, re.MULTILINE) for name in ("MIN", "MAX")]
+    if not all(values):
+        raise ValueError(f"{sdkconfig} nennt keine Chiprevision (CONFIG_ESP_REV_MIN_FULL und CONFIG_ESP_REV_MAX_FULL).")
+    return int(values[0][1]), int(values[1][1])
+
+
+def limit_image_revisions(image, minimum, maximum):
+    """Trägt die zulässige Chiprevision in den Kopf eines ESP-IDF-Abbilds ein und rechnet die angehängte SHA-256 neu, wie es esptool elf2image mit --min-rev-full und --max-rev-full schreibt. @param image ganzes Abbild als Bytes, das mit seiner SHA-256 endet. @param minimum, maximum Chiprevision in Hundertsteln. @return das geänderte Abbild."""
+    image_revisions(image)
+    if not 0 <= minimum <= maximum <= 0xFFFF:
+        raise ValueError(f"Chiprevision {minimum} bis {maximum} ist kein gültiger Bereich.")
+    header, digest = 24, hashlib.sha256().digest_size  # Byte 23 des Kopfs sagt, ob dem Abbild seine SHA-256 folgt
+    if len(image) < header + digest or image[header - 1] != 1 or hashlib.sha256(image[:-digest]).digest() != image[-digest:]:
+        raise ValueError("firmware.bin endet nicht mit ihrer SHA-256. Chiprevision nicht eingetragen.")
+    body = image[:15] + struct.pack("<HH", minimum, maximum) + image[19:-digest]
+    return body + hashlib.sha256(body).digest()
+
+
 def revision_text(revision):
     """Schreibt eine Chiprevision in Hundertsteln als v<major>.<minor>."""
     return f"v{revision // 100}.{revision % 100}"

@@ -3,7 +3,6 @@
 #include <Arduino.h>
 #include <BluetoothA2DPSource.h>
 #include <driver/gpio.h>
-#include <driver/i2c_master.h>
 #include <driver/i2s_std.h>
 #include <driver/pulse_cnt.h>
 #include <esp_avrc_api.h>
@@ -82,12 +81,12 @@ namespace
     constexpr uint32_t VolumeSaveMs = 5000;       ///< Die Lautstärke wird erst gespeichert, wenn sie so lange unverändert bleibt, gegen Flashverschleiß beim Drehen
     constexpr uint32_t LoopPauseMs = 5;     ///< Takt von loop(): UART-Befehle des Tab5 und Logausgaben, das Tab5 wartet bis zu 300 ms auf eine Antwort
     constexpr uint32_t OperationLogMs = 60000; ///< Abstand der BETRIEB-Logzeile mit Heap und Stackreserve, auch in Ruhe
-    constexpr int FmSda = 32;                  ///< I2C-Daten zum UKW-Modulator (QN8007), Lötpunkt unten am Pico. Die Pull-ups sitzen auf der Baugruppe
+    constexpr int FmSda = 32;                  ///< I2C-Daten zum UKW-Modulator (Reihe QN8006/QN8007), Lötpunkt unten am Pico. Die Pull-ups sitzen auf der Baugruppe
     constexpr int FmScl = 33;                  ///< I2C-Takt zum UKW-Modulator, Lötpunkt daneben
-    constexpr uint32_t FmI2cHz = 400000;       ///< Höchste Busrate des Chips laut Datenblatt
-    constexpr int FmI2cTimeoutMs = 20;         ///< Wartezeit je I2C-Vorgang, ein hängender Bus hält loop() höchstens so lange auf
+    constexpr uint32_t FmHalfBitUs = 5;        ///< Halbe Taktperiode zum Chip: rund 100 kHz, mit der Laufzeit der Aufrufe etwas darunter. Er verträgt 400 kHz, verlangt dafür aber Flanken unter 300 ns, die eine handverdrahtete Baugruppe nicht sicher liefert
+    constexpr int FmRecoverPulses = 9;         ///< So viele Takte bekommt ein Chip höchstens, der SDA nach einem gestörten Zugriff auf Low hält: acht Datenbits und der Bestätigungsplatz
 
-    constexpr char FirmwareStand[] = "5.3" BT_GIT_STAND;                   ///< Antwort auf HALLO: Nummer des Stands, dahinter „+“ und der Git-Commit des Builds aus git_stand.py, „m“ bei lokalen Änderungen im Pico-Projekt
+    constexpr char FirmwareStand[] = "5.7" BT_GIT_STAND;                   ///< Antwort auf HALLO: Nummer des Stands, dahinter „+“ und der Git-Commit des Builds aus git_stand.py, „m“ bei lokalen Änderungen im Pico-Projekt
     static_assert(sizeof(FirmwareStand) >= 2 && sizeof(FirmwareStand) <= 16, "Der Stand muss 1 bis 15 Zeichen haben, wie BtProtocol::parseHello es verlangt");
     constexpr uint32_t LinkBaud = 115200;                                  ///< UART1 zum Tab5, 8N1 ohne Flusssteuerung. Protokoll in bt-sender/README.md, Gegenstück include/BtProtocol.h im Hauptprojekt
     constexpr int LinkRx = 25;                                             ///< Empfang vom Tab5 G6 (M5-Bus 16)
@@ -207,66 +206,201 @@ namespace
     };
 
     /**
-     * @brief I2C-Zugriff auf den UKW-Modulator über den I2C-Master-Treiber von ESP-IDF, nicht über Wire: Wire loggt jede unbeantwortete Adresse als Fehler, der Treiber antwortet still.
+     * @brief Zugriff auf den UKW-Modulator über zwei von Hand getaktete Leitungen an FmSda/FmScl, ohne I2C-Treiber und ohne Interrupt. SDA ist Open-Drain, SCL treibt der Pico in beide Richtungen.
      *
-     * select() prüft die Adresse erst mit i2c_master_probe (ein Adressbyte ohne Log) und gibt die Zugriffe nur frei, wenn jemand antwortet. Ohne Modulator bleibt es so bei einem Adressbyte je Kandidat alle 10 s. Jede Übertragung ist wenige Byte lang und kehrt spätestens nach FmI2cTimeoutMs zurück. Nur aus loop().
+     * Der QN8007 liest anders als bei I2C üblich: Nach der Leseadresse sendet der Master die Registernummer, erst danach liefert der Chip die Daten (Datenblatt 5.1, ein Zeitdiagramm für Schreiben und Lesen). Einen Wiederholstart erkennt er nicht, er nimmt die Bits danach als Schreibdaten für das zuvor genannte Register. Das erste Byte nach einem Start bestätigt der Chip bei jeder Adresse, erst das zweite nur an seiner eigenen. Ob er da ist, entscheidet deshalb die gelesene Kennung und nicht die Bestätigung der Adresse.
+     *
+     * Der Chip dehnt den Takt nicht, SCL braucht deshalb kein Open-Drain. An einer SCL, die nur über den Pull-up steigt, scheitern bei laufendem RDS rund 1,5 Zugriffe je Minute, mit getriebener Flanke ein Bruchteil davon. Verzählt sich der Chip dabei um einen Takt und fällt sein Bestätigungsplatz auf den Takt der Stoppbedingung, hält er SDA bei SCL High auf Low, der Stopp kommt nicht zustande, und er gibt SDA erst mit der nächsten fallenden Taktflanke frei. recover() liefert sie.
+     *
+     * select() fragt die Adresse mit einem Adressbyte ab und gibt die Zugriffe nur frei, wenn jemand antwortet. Ohne Modulator bleibt es so bei einem Adressbyte je Kandidat alle 10 s. Eine Nachricht ist höchstens zehn Byte lang und dauert rund 1 ms, in der loop() rechnet. Die Ton-Tasks unterbrechen ihn dabei, der Takt dehnt sich dann nur. Nur aus loop().
      */
     class FmBus : public BtFm::Bus
     {
     public:
-        /** @brief Legt Bus und je Adresskandidat ein Gerät an. Interne Pull-ups zusätzlich zu denen der Baugruppe, damit offene Leitungen ohne Baugruppe in Ruhe liegen. @return false, wenn der Treiber scheitert. UKW bleibt dann aus. */
+        /** @brief Richtet SDA als Open-Drain und SCL als getriebenen Ausgang ein, beide mit internem Pull-up, und gibt sie frei. Die internen Pull-ups liegen zusätzlich zu denen der Baugruppe an, damit offene Leitungen ohne Baugruppe in Ruhe liegen. @return false, wenn sich ein Pin nicht einrichten lässt. UKW bleibt dann aus. */
         bool begin()
         {
-            i2c_master_bus_config_t bus = {};
-            bus.i2c_port = I2C_NUM_0;
-            bus.sda_io_num = static_cast<gpio_num_t>(FmSda);
-            bus.scl_io_num = static_cast<gpio_num_t>(FmScl);
-            bus.clk_source = I2C_CLK_SRC_DEFAULT;
-            bus.glitch_ignore_cnt = 7;
-            bus.flags.enable_internal_pullup = true;
-            if (i2c_new_master_bus(&bus, &m_bus) != ESP_OK)
-                return false;
-            for (size_t i = 0; i < BtFm::AddressCount; ++i)
-            {
-                i2c_device_config_t device = {};
-                device.dev_addr_length = I2C_ADDR_BIT_LEN_7;
-                device.device_address = BtFm::Addresses[i];
-                device.scl_speed_hz = FmI2cHz;
-                if (i2c_master_bus_add_device(m_bus, &device, &m_devices[i]) != ESP_OK)
+            for (const gpio_num_t pin : {Sda, Scl})
+                if (gpio_reset_pin(pin) != ESP_OK || gpio_set_level(pin, 1) != ESP_OK || gpio_set_direction(pin, pin == Sda ? GPIO_MODE_INPUT_OUTPUT_OD : GPIO_MODE_INPUT_OUTPUT) != ESP_OK || gpio_set_pull_mode(pin, GPIO_PULLUP_ONLY) != ESP_OK)
                     return false;
-            }
+            m_ready = true;
             return true;
         }
 
         void select(uint8_t address) override
         {
-            m_device = nullptr;
-            if (!m_bus)
-                return;
-            for (size_t i = 0; i < BtFm::AddressCount; ++i)
-                if (BtFm::Addresses[i] == address && i2c_master_probe(m_bus, address, FmI2cTimeoutMs) == ESP_OK)
-                    m_device = m_devices[i];
+            m_address = address;
+            m_selected = ping(address) == BtFm::Presence::Answer;
         }
 
         bool write(uint8_t reg, const uint8_t *data, size_t count) override
         {
-            uint8_t frame[9];
-            if (!m_device || count + 1 > sizeof(frame))
+            if (!open(m_selected))
                 return false;
-            frame[0] = reg;
-            memcpy(frame + 1, data, count);
-            return i2c_master_transmit(m_device, frame, count + 1, FmI2cTimeoutMs) == ESP_OK;
+            if (!put(static_cast<uint8_t>(m_address << 1)))
+                return close(BtFm::Fault::Address);
+            if (!put(reg))
+                return close(BtFm::Fault::Register);
+            for (size_t i = 0; i < count; ++i)
+                if (!put(data[i]))
+                    return close(BtFm::Fault::Data);
+            return close(BtFm::Fault::None);
         }
 
         bool read(uint8_t reg, uint8_t &value) override
         {
-            return m_device && i2c_master_transmit_receive(m_device, &reg, 1, &value, 1, FmI2cTimeoutMs) == ESP_OK;
+            if (!open(m_selected))
+                return false;
+            if (!put(static_cast<uint8_t>((m_address << 1) | 1)))
+                return close(BtFm::Fault::Address);
+            if (!put(reg))
+                return close(BtFm::Fault::Register);
+            value = get();
+            return close(BtFm::Fault::None);
+        }
+
+        BtFm::Presence ping(uint8_t address) override
+        {
+            if (!open(true))
+                return BtFm::Presence::Fault;
+            return close(put(static_cast<uint8_t>(address << 1)) ? BtFm::Fault::None : BtFm::Fault::Address) ? BtFm::Presence::Answer : BtFm::Presence::Silent;
+        }
+
+        void idleLevels(bool &sda, bool &scl) override
+        {
+            sda = gpio_get_level(Sda) != 0;
+            scl = gpio_get_level(Scl) != 0;
+        }
+
+        BtFm::Fault fault() const override
+        {
+            return m_fault;
+        }
+
+        void recover() override
+        {
+            if (!m_ready)
+                return;
+            gpio_set_level(Sda, 1);
+            gpio_set_level(Scl, 1);
+            pause();
+            // Solange der Chip SDA hält, je ein Takt: Am Bestätigungsplatz genügt einer, mitten in einem Lesebyte kommt er nach höchstens neun zu einem Einsbit oder zum Bestätigungsplatz. Bei freier SDA folgt kein Takt, damit ein Chip, der auf Schreibdaten wartet, kein Bit übernimmt.
+            for (int pulse = 0; pulse < FmRecoverPulses && !gpio_get_level(Sda); ++pulse)
+            {
+                gpio_set_level(Scl, 0);
+                pause();
+                gpio_set_level(Scl, 1);
+                pause();
+            }
+            if (!gpio_get_level(Sda))
+                return;
+            // Start und Stopp ohne Takt dazwischen beenden eine angefangene Nachricht des Chips.
+            gpio_set_level(Sda, 0);
+            pause();
+            gpio_set_level(Sda, 1);
+            pause();
         }
 
     private:
-        i2c_master_bus_handle_t m_bus = nullptr;                       ///< Bus an FmSda/FmScl, nullptr ohne Treiber
-        i2c_master_dev_handle_t m_devices[BtFm::AddressCount] = {};   ///< Ein Gerät je Adresskandidat
-        i2c_master_dev_handle_t m_device = nullptr;                    ///< Gewähltes Gerät, nullptr ohne Antwort
+        static constexpr gpio_num_t Sda = static_cast<gpio_num_t>(FmSda); ///< Datenleitung
+        static constexpr gpio_num_t Scl = static_cast<gpio_num_t>(FmScl); ///< Taktleitung
+
+        /** @brief Beginnt eine Nachricht mit der Startbedingung und merkt den Fehlerschritt. @param allowed false sperrt den Zugriff, weil die gewählte Adresse nicht geantwortet hat. @return false, wenn der Bus nicht bereit oder gesperrt ist oder eine Leitung in Ruhe auf Low liegt. */
+        bool open(bool allowed)
+        {
+            m_fault = !m_ready || !allowed ? BtFm::Fault::Closed : start() ? BtFm::Fault::None
+                                                                           : BtFm::Fault::Lines;
+            return m_fault == BtFm::Fault::None;
+        }
+
+        /** @brief Beendet eine Nachricht mit der Stoppbedingung und merkt den Fehlerschritt. @param fault Schritt ohne Bestätigung, Fault::None nach einer vollständigen Nachricht. @return true, wenn die Nachricht gelang. */
+        bool close(BtFm::Fault fault)
+        {
+            stop();
+            m_fault = fault;
+            return fault == BtFm::Fault::None;
+        }
+
+        /** @brief Wartet eine halbe Taktperiode. */
+        static void pause()
+        {
+            delayMicroseconds(FmHalfBitUs);
+        }
+
+        /** @brief Hebt SCL und hält sie eine halbe Periode. */
+        static void raiseClock()
+        {
+            gpio_set_level(Scl, 1);
+            pause();
+        }
+
+        /** @brief Startbedingung: SDA fällt bei SCL High. @return false, wenn eine Leitung in Ruhe auf Low hängt. */
+        static bool start()
+        {
+            gpio_set_level(Sda, 1);
+            gpio_set_level(Scl, 1);
+            pause();
+            if (!gpio_get_level(Sda) || !gpio_get_level(Scl))
+                return false;
+            gpio_set_level(Sda, 0);
+            pause();
+            gpio_set_level(Scl, 0);
+            pause();
+            return true;
+        }
+
+        /** @brief Stoppbedingung: SDA steigt bei SCL High. Danach ist SDA frei und SCL High. */
+        static void stop()
+        {
+            gpio_set_level(Sda, 0);
+            pause();
+            raiseClock();
+            gpio_set_level(Sda, 1);
+            pause();
+        }
+
+        /** @brief Sendet ein Byte, höchstes Bit zuerst, und liest die Bestätigung. @return true, wenn der Chip bestätigt. */
+        static bool put(uint8_t value)
+        {
+            for (int bit = 0; bit < 8; ++bit, value = static_cast<uint8_t>(value << 1))
+            {
+                gpio_set_level(Sda, (value & 0x80) ? 1 : 0);
+                pause();
+                raiseClock();
+                gpio_set_level(Scl, 0);
+            }
+            gpio_set_level(Sda, 1);
+            pause();
+            raiseClock();
+            const bool ack = !gpio_get_level(Sda);
+            gpio_set_level(Scl, 0);
+            pause();
+            return ack;
+        }
+
+        /** @brief Liest ein Byte, höchstes Bit zuerst, und bestätigt es nicht: Der Chip beendet damit die Ausgabe. */
+        static uint8_t get()
+        {
+            uint8_t value = 0;
+            gpio_set_level(Sda, 1);
+            for (int bit = 0; bit < 8; ++bit)
+            {
+                pause();
+                raiseClock();
+                value = static_cast<uint8_t>((value << 1) | (gpio_get_level(Sda) ? 1 : 0));
+                gpio_set_level(Scl, 0);
+            }
+            pause();
+            raiseClock();
+            gpio_set_level(Scl, 0);
+            pause();
+            return value;
+        }
+
+        BtFm::Fault m_fault = BtFm::Fault::None; ///< Fehlerschritt des letzten Zugriffs
+        uint8_t m_address = 0;                   ///< Gewählte Adresse (7 Bit)
+        bool m_selected = false;                 ///< Die gewählte Adresse hat geantwortet, Zugriffe sind frei
+        bool m_ready = false;                    ///< begin() hat die Leitungen eingerichtet
     };
 
     /** @brief Logzeile der UKW-Zustandsmaschine. */
@@ -1695,7 +1829,7 @@ namespace
             sendUkwStatus();
         else if (strcmp(line, "UKW AN") == 0 || strcmp(line, "UKW AUS") == 0)
         {
-            if (!s_fm.present())
+            if (!s_fm.detected())
                 sendLine("FEHLER KEIN_UKW");
             else
             {
@@ -1708,7 +1842,7 @@ namespace
             uint32_t khz = 0;
             if (!readNumber(line + 9, 6, BtFm::MaxKhz, khz) || !BtFm::validKhz(khz))
                 sendLine("FEHLER FREQ");
-            else if (!s_fm.present())
+            else if (!s_fm.detected())
                 sendLine("FEHLER KEIN_UKW");
             else
             {
@@ -1721,7 +1855,7 @@ namespace
             uint32_t power = 0;
             if (!readNumber(line + 13, 2, BtFm::MaxPower, power))
                 sendLine("FEHLER LEISTUNG");
-            else if (!s_fm.present())
+            else if (!s_fm.detected())
                 sendLine("FEHLER KEIN_UKW");
             else
             {
@@ -1735,13 +1869,31 @@ namespace
             const bool ps = line[4] == 'P';
             if (!decodeText(line[6] ? line + 7 : line + 6, s_fmText))
                 sendLine("FEHLER TEXT");
-            else if (!s_fm.present())
+            else if (!s_fm.detected())
                 sendLine("FEHLER KEIN_UKW");
             else
             {
                 if (ps ? s_fm.setPs(s_fmText) : s_fm.setRt(s_fmText))
                     log_i("RDS %s \"%s\"", ps ? "PS" : "RT", s_fmText);
                 sendLine("RDS %s OK", ps ? "PS" : "RT");
+            }
+        }
+        else if (strncmp(line, "RDS CT", 6) == 0 && (line[6] == 0 || line[6] == ' '))
+        {
+            // Ohne Zeit hinter dem Schlüsselwort wird die Uhr gelöscht.
+            uint32_t utc = 0;
+            int8_t halfHours = 0;
+            if (line[6] && !BtFm::parseClock(line + 7, utc, halfHours))
+                sendLine("FEHLER ZEIT");
+            else if (!s_fm.detected())
+                sendLine("FEHLER KEIN_UKW");
+            else
+            {
+                if (line[6])
+                    s_fm.setClock(utc, halfHours, millis());
+                else
+                    s_fm.clearClock();
+                sendLine("RDS CT OK");
             }
         }
         else
@@ -1871,14 +2023,14 @@ namespace
               static_cast<unsigned long>(s_opticalRate.load()), static_cast<unsigned long>(low == UINT32_MAX ? 0 : low), static_cast<unsigned long>(high), static_cast<long>(s_opticalCorrectionPpm.load()), static_cast<long>(lroundf(s_opticalDrift.learned())), static_cast<unsigned long>(s_opticalOutput.underruns()), static_cast<unsigned long>(s_opticalOutput.restarts()), static_cast<float>(convertUs) * 100.0f / windowUs, static_cast<float>(renderUs) * 100.0f / windowUs, static_cast<unsigned long>(s_opticalWriteErrors.load()));
     }
 
-    /** @brief Loggt alle OperationLogMs eine BETRIEB-Zeile, auch in Ruhe: Laufzeit, Zustand, UKW-Zustand mit RDS-Gruppen, freier Heap mit Minimum und größtem Block sowie die Stackreserve von loop(), I2S-Task und optischem Task in Byte. Ein schleichender Verlust fällt im Dauerbetrieb daran auf. */
+    /** @brief Loggt alle OperationLogMs eine BETRIEB-Zeile, auch in Ruhe: Laufzeit, Zustand, UKW-Zustand mit RDS-Gruppen (übernommen/Zeitlimit) und Busfehlern seit dem Start, freier Heap mit Minimum und größtem Block sowie die Stackreserve von loop(), I2S-Task und optischem Task in Byte. Ein schleichender Verlust fällt im Dauerbetrieb daran auf. */
     void logOperation()
     {
         const uint32_t now = millis();
         if (s_operationAtMs && now - s_operationAtMs < OperationLogMs)
             return;
         s_operationAtMs = now;
-        log_i("BETRIEB Laufzeit=%lld s Zustand=%s UKW=%s RDS=%lu/%lu Heap=%lu/%lu Block=%lu Stack=%u/%u/%u", static_cast<long long>(esp_timer_get_time() / 1000000), StateNames[static_cast<size_t>(s_state)], s_fm.stateName(), static_cast<unsigned long>(s_fm.rdsGroups()), static_cast<unsigned long>(s_fm.rdsTimeouts()), static_cast<unsigned long>(ESP.getFreeHeap()), static_cast<unsigned long>(ESP.getMinFreeHeap()), static_cast<unsigned long>(ESP.getMaxAllocHeap()), static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<unsigned>(s_audioTask ? uxTaskGetStackHighWaterMark(s_audioTask) : 0), static_cast<unsigned>(s_opticalTask ? uxTaskGetStackHighWaterMark(s_opticalTask) : 0));
+        log_i("BETRIEB Laufzeit=%lld s Zustand=%s UKW=%s RDS=%lu/%lu Busfehler=%lu Heap=%lu/%lu Block=%lu Stack=%u/%u/%u", static_cast<long long>(esp_timer_get_time() / 1000000), StateNames[static_cast<size_t>(s_state)], s_fm.stateName(), static_cast<unsigned long>(s_fm.rdsGroups()), static_cast<unsigned long>(s_fm.rdsTimeouts()), static_cast<unsigned long>(s_fm.busErrors()), static_cast<unsigned long>(ESP.getFreeHeap()), static_cast<unsigned long>(ESP.getMinFreeHeap()), static_cast<unsigned long>(ESP.getMaxAllocHeap()), static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<unsigned>(s_audioTask ? uxTaskGetStackHighWaterMark(s_audioTask) : 0), static_cast<unsigned>(s_opticalTask ? uxTaskGetStackHighWaterMark(s_opticalTask) : 0));
     }
 
     /** @brief Sendet s_deviceVolume per AVRCP, nach jeder Verbindung und nach LAUTSTAERKE, frühestens AvrcpDelayMs nach der Verbindung, höchstens alle VolumeGapMs und erst nach der Antwort auf den vorigen Befehl (oder VolumeAnswerMs ohne Antwort). Speichert die Lautstärke, wenn sie VolumeSaveMs unverändert blieb. */
@@ -1956,6 +2108,9 @@ void setup()
     // Bleibt loop() hängen, startet der Wachhund des Kerns den Pico neu, statt dass er stumm am Bus hängt. loop() meldet sich alle LoopPauseMs.
     enableLoopWDT();
     log_i("WACHHUND %u s für loop() und I2S-Task", static_cast<unsigned>(CONFIG_ESP_TASK_WDT_TIMEOUT_S));
+    // Begrüßung ohne Anfrage: Hält das Tab5 die UART nach einem Neustart des Pico noch offen, erfährt es so davon und schickt Stumm, Rate und die UKW-Wünsche erneut. Der Pico beginnt stumm und mit den Vorgaben des Modulators. Das Zeilenende davor schließt beim Tab5 die Zeile ab, die mit den Nullbytes des Resets begonnen hat. Ohne es verwirft das Tab5 die Begrüßung als Teil dieser ungültigen Zeile.
+    Serial1.write('\n');
+    sendLine("HALLO STAND=%s", FirmwareStand);
 }
 
 void loop()

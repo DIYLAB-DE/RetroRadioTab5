@@ -157,7 +157,7 @@ public:
     /** @brief Springt im Audioworker auf eine absolute Sekunde. @param seconds Ziel. @param requestId Befehlskennung. @return Angenommen. */
     bool requestSeek(uint32_t seconds, uint32_t requestId);
 
-    /** @brief Begrenzt die Balance auf -16..16 und übergibt sie dem Audioworker. */
+    /** @brief Begrenzt die Balance auf -16..16 dB und übergibt sie dem Audioworker. @param value Negativ dämpft den rechten Kanal um den Betrag, positiv den linken. */
     void setBalance(int8_t value)
     {
         m_balance.store(value < -16 ? -16 : value > 16 ? 16
@@ -180,9 +180,9 @@ public:
     void requestStop();
     /** @brief Liefert publizierte Diagnosedaten ohne Decoder-/Netzwerkzugriff. @return Aktueller Status. */
     Status getStatus() const;
-    /** @brief Begrenzt den angeforderten Softwarepegel auf 0..100 und setzt den Bezugspegel der Loudness gleich. @param volume 0 bis 100 auf der audio-lite-Skala. */
+    /** @brief Begrenzt den angeforderten Softwarepegel auf 0..100 und setzt den Bezugspegel der Loudness gleich. Die Firmware stellt ihn einmal beim Start auf MaxVolume: Der Tonstrom geht mit vollem Pegel an Codec und Pico, laut und leise macht für Lautsprecher und Buchse der DAC. @param volume 0 bis 100 auf der audio-lite-Skala. */
     void setVolume(uint8_t volume);
-    /** @brief Pegel 0..100, nach dem die Loudness Tiefen und Höhen anhebt, abweichend vom Softwarepegel. Nach setVolume() aufrufen. Geht der Ton an den Bluetooth-Kopfhörer, steht der Softwarepegel auf MaxVolume und der Drehknopf regelt den Kopfhörer. Die Loudness folgt dann dem Drehknopf. Bei 0 setzt die Messung die Pegelanzeige wie bei Stumm auf null. @param volume 0 bis 100. */
+    /** @brief Pegel 0..100, nach dem die Loudness Tiefen und Höhen anhebt, abweichend vom Softwarepegel. Nach setVolume() aufrufen. Der Softwarepegel steht auf MaxVolume, die Loudness folgt dem Drehknopf, der den DAC oder den Bluetooth-Kopfhörer regelt. Bei 0 setzt die Messung die Pegelanzeige wie bei Stumm auf null. @param volume 0 bis 100. */
     void setLoudnessVolume(uint8_t volume);
 
     /** @brief Übernimmt den tatsächlichen Hardware-Stummzustand für die Pegelanzeige. @param muted true für stumm. */
@@ -191,10 +191,10 @@ public:
         m_muted.store(muted);
     }
 
-    /** @brief Wählt zwischen der Monomischung für den eingebauten Lautsprecher und Stereo für die 3,5-mm-Buchse. Der Audioworker übernimmt die Wahl im nächsten Durchlauf. @param stereo true bei gestecktem Stecker. */
-    void setStereoOutput(bool stereo)
+    /** @brief Größte Anhebung der Klangregelung samt Loudness, die der Audioworker zuletzt an audio-lite gegeben hat. audio-lite senkt den Tonstrom bei vollem Softwarepegel um diesen Betrag, damit er nicht übersteuert. @return Anhebung in halben dB, 0 ohne Anhebung, höchstens 24. */
+    uint8_t toneBoost() const
     {
-        m_stereoOutput.store(stereo);
+        return m_toneBoost.load(std::memory_order_relaxed);
     }
 
     /**
@@ -401,7 +401,7 @@ private:
     std::atomic<uint8_t> m_volume{DefaultVolume}, m_appliedVolume{0};
     std::atomic<uint8_t> m_loudnessVolume{DefaultVolume}; ///< Pegel des Drehknopfs: Bezugspegel der Loudness und bei 0 stumme Pegelanzeige, siehe setLoudnessVolume()
     std::atomic<bool> m_muted{true};
-    std::atomic<bool> m_stereoOutput{false}; ///< Stereo an der Buchse statt Monomischung für den Lautsprecher
+    std::atomic<uint8_t> m_toneBoost{0}; ///< Größte Anhebung der Klangregelung in halben dB, siehe toneBoost()
     /** @brief Verarbeitet ausschließlich im Audioworker Streambefehle und Decoder-Schleife. @param context AudioManager-Instanz mit Firmware-Lebensdauer. */
     static void radioTask(void *context);
 
