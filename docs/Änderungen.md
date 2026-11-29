@@ -4,6 +4,13 @@
 
 Hier steht, was sich von Version zu Version ändert, die neueste Version steht oben. Jede Version erscheint als [Release auf GitHub](https://github.com/DIYLAB-DE/RetroRadioTab5/releases) mit eigener Nummer. Die Nummer zeigt das Tab5 unter Einstellungen -> Info & Neustart und die Weboberfläche im Abschnitt System. Sie ändert sich nur mit einem neuen Release, auch wenn Du die Firmware selbst baust.
 
+## Nachtrag vom 29.11.2026 zu v26.11.29
+
+Ohne neue Firmware, die Version bleibt v26.11.29. Wer sie schon aufgespielt hat, muss nichts tun.
+
+- **Verdrahtungsplan:** Der UKW-Modulator heißt im [Verdrahtungsplan](hardware/pläne/RetroRadioTab5-Verdrahtungsplan.pdf) jetzt „QN8006 oder QN8007“. Die Anschlüsse sind für alle vier Chips gleich.
+- **Web-Flasher:** Am Tab5 ist er jetzt auch in Firefox geprüft. Bricht ein Upload mit PlatformIO ab, nachdem der Web-Flasher benutzt wurde, hilft es, den Tab mit dem Web-Flasher zu schließen ([Fehlerhilfe](Fehlerhilfe.md)).
+
 ## v26.11.29 vom 29.11.2026
 
 Das zweite reguläre Release, [v26.11.29 auf GitHub](https://github.com/DIYLAB-DE/RetroRadioTab5/releases/tag/v26.11.29). Für die Neuerungen am UKW-Modulator braucht der Bluetooth-Sender (Pico) die Firmware 5.7 ([Pico flashen](Bluetooth-Sender.md#pico-flashen)).
