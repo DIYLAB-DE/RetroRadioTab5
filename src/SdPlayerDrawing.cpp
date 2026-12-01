@@ -127,8 +127,6 @@ void SdPlayer::cleanupFilename(const char *filename, char *output, size_t maxLen
         }
     }
 
-    const char *start = ptr;
-
     // Erste Zahlengruppe finden (1-3 Ziffern)
     int digitCount = 0;
     while (*ptr >= '0' && *ptr <= '9' && digitCount < 3)
@@ -518,8 +516,8 @@ void SdPlayer::drawKnob(uint8_t vol)
     const uint16_t colorTextVal = farbe(Rolle::GemTextGedaempft);
 
     {
-        // Eine Lage zwischen zwei Stufen derselben Lautstärke bleibt nach dem Loslassen stehen
-        if (m_pressed != 7 && static_cast<int>(m_totalDegrees / 36) != vol)
+        // Eine Lage zwischen zwei Stufen derselben Lautstärke bleibt nach dem Loslassen stehen, nach einer Änderung ohne Finger führt m_knobGlide die Markierung
+        if (m_pressed != 7 && !m_knobGlide.active() && static_cast<int>(m_totalDegrees / 36) != vol)
             m_totalDegrees = vol * 36.0f;
 
         // Das Label liegt in der Szene und wird bei jedem Neuzeichnen erneuert, damit ein Sprachwechsel greift
@@ -1030,7 +1028,7 @@ void SdPlayer::drawMetaText(bool init, const char *first, const char *second, ui
             }
             else
             {
-                // Feste Verteilung: 40% Artist, 60% Title
+                // Feste Verteilung: 40 % Interpret, 60 % Titel
                 int maxArtistWidth = (availableForText * 40) / 100;
                 int maxTitleWidth = availableForText - maxArtistWidth;
 
@@ -1137,7 +1135,7 @@ void SdPlayer::drawCover()
         m_sprCover->unloadFont();
     }
 
-    // Textzeile unten: mit Titel der Name rechtsbündig, ohne Titel der Platzhalter zentriert mit hellem erstem Wort und Rest in Orange
+    // Textzeile unten: mit Titel der Name rechtsbündig, ohne Titel der Platzhalter zentriert mit erstem Wort in Gem.Text und Rest in Gem.Titel
     m_sprCover->loadFont(ComfortaaBold24);
     if (hasTrackText)
     {

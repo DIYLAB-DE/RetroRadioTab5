@@ -250,7 +250,7 @@ def flash(esptool, port, images, bootloader=None, first_flash=False, recovery_ro
         else:
             validate_first_flash(new, images, table, app, bootloader)
             backup = backup_flash(base, recovery_root, mac, info)
-    except ValueError:
+    except (ValueError, OSError, subprocess.CalledProcessError):
         restart_after_abort(base)
         raise
     if update:

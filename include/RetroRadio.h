@@ -1,6 +1,7 @@
 #ifndef RETRO_RADIO_H
 #define RETRO_RADIO_H
 #include "AudioSliderTouch.h"
+#include "KnobGlide.h"
 #include "VisualizerView.h"
 #include "UiCanvas.h"
 #include "StationManager.h"
@@ -11,7 +12,7 @@
 #include "SleepTimerDialog.h"
 #include "SettingsDialogs.h"
 
-/** @brief Radiooberfläche in 1280x720 mit Senderskala, magischem Auge, Infozeile, Drehknopf, Reglern, Uhr und fünf Tasten. Zeichnet in eine displaygroße Szene und überträgt nur geänderte Rechtecke. Audio, Netz und Speicher liegen in der Zentrale: Das Modul bekommt einen Statusabbild und liefert Anforderungen zurück. Läuft im Oberflächentask. */
+/** @brief Radiooberfläche in 1280x720 mit Senderskala, magischem Auge, Infozeile, Drehknopf, Reglern, Uhr und fünf Buttons. Zeichnet in eine displaygroße Szene und überträgt nur geänderte Rechtecke. Audio, Netz und Speicher liegen in der Zentrale: Das Modul bekommt einen Statusabbild und liefert Anforderungen zurück. Läuft im Oberflächentask. */
 class RetroRadio
 {
 public:
@@ -103,6 +104,37 @@ public:
         return m_presets.isActive() || m_sleep.isActive() || m_message.active();
     }
 
+    /** @brief Der Favoritendialog ist offen. */
+    bool presetsOpen() const
+    {
+        return m_presets.isActive();
+    }
+
+    /** @brief Der Sleep-Timer-Dialog ist offen. */
+    bool sleepDialogOpen() const
+    {
+        return m_sleep.isActive();
+    }
+
+    /** @brief Ein Sleep-Countdown läuft. */
+    bool sleepTimerRunning() const
+    {
+        return m_sleep.isTimerActive();
+    }
+
+    /** @brief Öffnet oder schließt den Favoritendialog für Bedienwege ohne Touch. Hinter einem anderen Dialog und bei aufliegendem Finger öffnet er nicht. @param now Monotone Zeit in ms. */
+    void togglePresets(uint32_t now);
+    /** @brief Schließt den Favoritendialog ohne Auswahl. */
+    void closePresets();
+    /** @brief Bewegt die Markierung im offenen Favoritendialog. @param steps Buttons vor (positiv) oder zurück. */
+    void moveCursor(int steps);
+    /** @brief Wählt den markierten Favoriten, ohne Markierung schließt der Dialog. Die Senderwahl folgt wie nach einem Tipp über takeRequest(). */
+    void confirmCursor();
+    /** @brief Öffnet den Sleep-Timer wie das gehaltene Haus. Hinter einem Dialog und bei aufliegendem Finger wirkungslos. @param now Monotone Zeit in ms. */
+    void openSleepTimer(uint32_t now);
+    /** @brief Wählt im offenen Sleep-Timer für Bedienwege ohne Touch, mit derselben Wirkung wie der Tipp auf den Button. @param choice 1..5 wählt die Zeit in der Reihenfolge der Buttons, 0 das Haus, negativ bricht ab und stoppt dabei einen laufenden Countdown. */
+    void chooseSleep(int choice);
+
     /** @brief Übernimmt die Bauform des magischen Auges und erzwingt dessen Neuzeichnen. @param style 0..3, größere Werte werden ignoriert. */
     void setEyeStyle(uint8_t style)
     {
@@ -132,7 +164,7 @@ private:
     UiCanvas m_scale, m_div, m_footer, m_stereo, m_codec, m_knob, m_tracks, m_eye, m_analogClock, m_digitalClock; ///< Sprites für Skala, Skalenteiler, Infozeile, Stereo-Symbol, Codec-Feld, Drehknopf, Regler, Auge und beide Uhren
     UiCanvas m_strip;                             ///< Zwischenpuffer NEEDLE_STAGING_W x Skalenhöhe, aus dem die Nadelstreifen ans Display gehen. Der Cacheabgleich der Quelle umfasst so nur den Streifen
     UiCanvas *m_sprRetroScale = &m_scale, *m_sprRetroDiv = &m_div, *m_sprRetroFooter = &m_footer, *m_sprRetroStereo = &m_stereo, *m_sprRetroKnob = &m_knob, *m_sprRetroTracks = &m_tracks, *m_sprMagicEye = &m_eye; ///< Zeiger auf die Sprites in den übernommenen Zeichenfunktionen
-    UiButton m_buttons[5];                        ///< Tasten: Favoriten, voriger Sender, nächster Sender, Reset, Haus (kurz Hauptmenü, gehalten Sleep-Timer)
+    UiButton m_buttons[5];                        ///< Buttons: Favoriten, voriger Sender, nächster Sender, Reset, Haus (kurz Hauptmenü, gehalten Sleep-Timer)
     RadioPresetDialog m_presets{&m_scene};        ///< Favoritendialog
     SleepTimerDialog m_sleep{&m_scene};           ///< Sleep-Timer-Dialog samt Countdown
     SettingsMessageBox m_message;                 ///< Rückfrage vor dem Zurücksetzen
@@ -142,16 +174,17 @@ private:
     uint16_t *m_logoGrau = nullptr;               ///< Skalenlogo als graue Kopie bei MerkmalGraustufen, sonst nullptr. Im Destruktor freigegeben
     uint16_t *m_panelScale = nullptr;             ///< Skala in Panelzeilen: Zeile x enthält Querformatspalte x mit Scale::HEIGHT Pixeln in Panelrichtung, RGB565 ohne Bytetausch wie im DSI-Framebuffer. nullptr ohne Speicher, im Destruktor freigegeben
     int m_panelRotation = -1;                     ///< Rotation, für die m_panelScale aufgebaut ist, -1 = ungültig, dann zeichnet die Nadel über die Szene
-    bool m_panelStale = true;                     ///< Panelkopie passt nicht mehr zur Senderliste. setStations setzt es, drawScale baut die Kopie dann neu
+    bool m_panelStale = true;                     ///< Panelkopie passt nicht mehr zur Senderliste. loadStations setzt es, drawScale baut die Kopie dann neu
     int m_sceneNeedle = -1, m_sceneNeedleSub = -1; ///< Nadel in der Szene in ganzen Pixeln und Teilschritten. Während einer Fahrt auf dem Panelweg bleibt sie an der Startstelle, -1 = keine
     State m_state{};                              ///< Letztes übernommenes Statusabbild
     Input m_pending{};                            ///< Vorgemerkte Anforderung für takeRequest()
-    bool m_ready = false, m_haveState = false, m_dirty = true, m_scaleDirty = true, m_metadataDirty = true, m_toolbarDirty = true, m_knobDirty = true, m_tracksDirty = true, m_bulk = false; ///< begin() erfolgreich, Status übernommen, Szene/Skala/Infozeile/Tasten/Drehknopf/Schieberegler neu zeichnen, Übertragung bis zum Sammelblock zurückgestellt
+    bool m_ready = false, m_haveState = false, m_dirty = true, m_scaleDirty = true, m_metadataDirty = true, m_toolbarDirty = true, m_knobDirty = true, m_tracksDirty = true, m_bulk = false; ///< begin() erfolgreich, Status übernommen, Szene/Skala/Infozeile/Buttons/Drehknopf/Schieberegler neu zeichnen, Übertragung bis zum Sammelblock zurückgestellt
     bool m_tuning = false, m_allowStart = false, m_arrived = false, m_motionDrawing = true, m_touchActive = false, m_eyeDone = false, m_startOnShow = false; ///< Zeiger fährt, Start nach Ankunft erlaubt, Zeiger angekommen, Zeiger während der Fahrt zeichnen, Touchkontakt aktiv, Augenwechsel dieses Kontakts erledigt, Sender nach show() neu wählen
-    bool m_homeHeld = false;                      ///< Halten des Hauses hat den Sleep-Timer geöffnet, der übrige Kontakt bleibt bis zum Loslassen ohne Wirkung, auch auf den Tasten des Dialogs
-    int m_target = -1, m_pressed = -1, m_oldNeedle = -1, m_oldNeedleSub = -1, m_lastGoodPosition = -1, m_eyeLevel = -1, m_lastDrawnSecond = -1; ///< Zielsender, gedrückte Fläche (0..4 Tasten, 6 Auge, 7 Knopfring, 8 Knopfmitte), zuletzt gezeichneter Zeiger in ganzen Pixeln und in Teilschritten (NEEDLE_SUBSTEPS je Pixel), Zeigerposition vor der Fahrt, zuletzt gezeichneter Augenwert, zuletzt gezeichnete Uhrsekunde, -1 = ungültig
+    bool m_homeHeld = false;                      ///< Halten des Hauses hat den Sleep-Timer geöffnet, der übrige Kontakt bleibt bis zum Loslassen ohne Wirkung, auch auf den Buttons des Dialogs
+    int m_target = -1, m_pressed = -1, m_oldNeedle = -1, m_oldNeedleSub = -1, m_lastGoodPosition = -1, m_eyeLevel = -1, m_lastDrawnSecond = -1; ///< Zielsender, gedrückte Fläche (0..4 Buttons, 6 Auge, 7 Knopfring, 8 Knopfmitte), zuletzt gezeichneter Zeiger in ganzen Pixeln und in Teilschritten (NEEDLE_SUBSTEPS je Pixel), Zeigerposition vor der Fahrt, zuletzt gezeichneter Augenwert, zuletzt gezeichnete Uhrsekunde, -1 = ungültig
     float m_needleX = RadioTab5Layout::Scale::STATION_X0, m_needleTarget = RadioTab5Layout::Scale::STATION_X0, m_needleVelocity = 0, m_totalDegrees = 0, m_lastAngle = 0; ///< Zeigerposition und -ziel in Skalenpixeln, Zeigergeschwindigkeit in Pixel/s, Knopfdrehung in Grad (36 je Lautstärkestufe) und letzter Touchwinkel
     AudioSliderTouch m_trackTouch;                ///< Ziehen, Tippen und Haltegeste an Balance und Klangreglern
+    KnobGlide m_knobGlide;                        ///< Führt die Markierung des Lautstärkeknopfs gleitend nach, wenn sich die Lautstärke ohne Finger ändert
     uint8_t m_eyeStyle = 0;                       ///< Bauform des magischen Auges 0..3
 
     /** @brief Zähler der laufenden Nadelfahrt für die Logzeile NADEL bei Ankunft. */
@@ -234,7 +267,7 @@ private:
     void drawTracks(int8_t balance, int8_t gainLowPass, int8_t gainBandPass, int8_t gainHighPass);
     /** @brief Berechnet die Markerposition des Drehknopfs. */
     void calcMarkerPos(float angleDeg, int center, int radiusOffset, int &outX, int &outY);
-    /** @brief Zeichnet die fünf Bedientasten mit ihrem aktuellen Druckzustand. */
+    /** @brief Zeichnet die fünf Buttons mit ihrem aktuellen Druckzustand. */
     void drawButtons();
     /** @brief Zeichnet die vom Visualizermodus abhängige Uhr mit optionalem Timer. */
     void drawClock();
@@ -244,7 +277,7 @@ private:
     void drawAnalogClock(UiCanvas *sprite, int &lastDrawnSecond, int32_t x, int32_t y, int remainingMinutes, int remainingSeconds);
     /** @brief Zeichnet eine digitale Uhr aus dem zentralen Zeitstatus, bei laufendem Sleep-Timer rechts daneben einen Balken und darunter die Restzeit. @param timerTotalSeconds Gewählte Dauer des Timers in Sekunden, sie entspricht dem vollen Balken. */
     void drawDigitalClock(UiCanvas *sprite, int &lastDrawnSecond, int32_t x, int32_t y, int remainingMinutes, int remainingSeconds, int timerTotalSeconds);
-    /** @brief Ermittelt den Tastenindex für die logische Trefferposition. */
+    /** @brief Ermittelt den Buttonindex für die logische Trefferposition. */
     int hitButton(int x, int y) const;
     /** @brief Verpackt eine Anforderung mit Revision und Identität. */
     Input command(Action action, int station = -1);

@@ -165,7 +165,7 @@ public:
     int getStationCount() const;
 
     /**
-     * @brief Gibt eine einzelne Station zurück (thread-safe Kopie)
+     * @brief Gibt eine einzelne Station zurück (thread-sichere Kopie)
      * @param index Index der gewünschten Station
      * @param outStation Ausgabe-Referenz für die Station
      * @return true wenn Station existiert, false bei ungültigem Index

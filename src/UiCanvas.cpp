@@ -13,6 +13,7 @@
 #include "fonts/ComfortaaBold24.h"
 #include "fonts/ComfortaaBold27.h"
 #include "fonts/ComfortaaBold30.h"
+#include "fonts/ComfortaaBold36.h"
 #include "fonts/ComfortaaBold45.h"
 #include "fonts/LeagueGothicCond34.h"
 #include "fonts/LeagueGothicCond51.h"
@@ -1304,7 +1305,7 @@ void UiCanvas::drawEm84MagicEye(int xc, int yc, float halfWidth, float halfHeigh
 
 namespace
 {
-    const uint8_t *const FontData[] = {ComfortaaBold10, ComfortaaBold14, ComfortaaBold15, ComfortaaBold16, ComfortaaBold18, ComfortaaBold21, ComfortaaBold24, ComfortaaBold27, ComfortaaBold30, ComfortaaBold45, LeagueGothicCond34, LeagueGothicCond51, OrbitronLight48};
+    const uint8_t *const FontData[] = {ComfortaaBold10, ComfortaaBold14, ComfortaaBold15, ComfortaaBold16, ComfortaaBold18, ComfortaaBold21, ComfortaaBold24, ComfortaaBold27, ComfortaaBold30, ComfortaaBold36, ComfortaaBold45, LeagueGothicCond34, LeagueGothicCond51, OrbitronLight48};
     constexpr unsigned FontCount = sizeof(FontData) / sizeof(FontData[0]);
     lgfx::PointerWrapper FontSources[FontCount];
     lgfx::VLWfont Fonts[FontCount];
@@ -1363,7 +1364,7 @@ void UiCanvas::drawSmoothEllipse(int xc, int yc, float rx, float ry, float thick
 
 void UiCanvas::blendColumnFrom(UiCanvas &source, int sx, int sy, int dx, int dy, int h, uint16_t color, float alpha)
 {
-    // RGB565-Sprites liegen als swap565 mit vertauschten Bytes im Speicher. Die Pixelschnittstelle von LovyanGFX (readPixel/drawPixel) brauchte für 900 Pixel rund 5 ms, der direkte Weg unter 0,2 ms.
+    // RGB565-Sprites liegen als swap565 mit vertauschten Bytes im Speicher. Die Pixelschnittstelle von LovyanGFX (readPixel/drawPixel) braucht für 900 Pixel rund 5 ms, der direkte Weg unter 0,2 ms.
     const auto *from = static_cast<const uint16_t *>(source.getBuffer()) + sy * source.width() + sx;
     auto *to = static_cast<uint16_t *>(getBuffer()) + dy * width() + dx;
     for (int i = 0; i < h; ++i, from += source.width(), to += width())

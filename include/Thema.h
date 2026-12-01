@@ -242,8 +242,8 @@ enum ThemaMerkmal : uint8_t
 /** @brief Herkunft der Bilder eines Themas. */
 enum class Bildsatz : uint8_t
 {
-    Retro,        ///< Die heutigen Bilder unverändert
-    GrauLaufzeit, ///< Die heutigen Bilder, zur Laufzeit in Grau umgerechnet
+    Retro,        ///< Die vorhandenen Bilder unverändert
+    GrauLaufzeit, ///< Die vorhandenen Bilder, zur Laufzeit in Grau umgerechnet
     Bauzeit       ///< Eigene, zur Bauzeit erzeugte Bilder
 };
 

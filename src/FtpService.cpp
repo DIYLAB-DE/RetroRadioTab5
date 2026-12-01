@@ -82,7 +82,6 @@ const char *FtpService::transferName(FtpSession::Transfer transfer)
     }
 }
 
-/** @brief Puffer und Sitzung des FTP-Dienstes, einmal im PSRAM angelegt. */
 struct FtpService::Memory
 {
     alignas(128) uint8_t data[DataBytes];                ///< Datenpuffer der Kartenaufträge. An der Cachezeile ausgerichtet, damit der SDMMC-DMA ohne Umweg hinein liest und daraus schreibt

@@ -76,7 +76,7 @@ public:
     void setSecondSweep(bool sweep);
     /** @brief Zeichnet nur aktive, geänderte Bereiche mit vorbereiteten Puffern. Keine Netz- oder Dateiabfragen. Schleicht der Sekundenzeiger, liest es je Displaybild die Systemzeit. @return true bei einer Bildaktualisierung für die zentrale Zeitmessung. */
     bool update();
-    /** @brief Verarbeitet genau einen zentral zugeordneten Kontakt. @param phase Press/Move/Release/Cancel. @param x Physische X-Koordinate. @param y Physische Y-Koordinate. @return Navigation beim ersten Press im aktivierten Symbol, bis Release keine weitere Aktion. Außerhalb der Symbole keine Navigation, das Radio-Symbol reagiert nur bei bestehender WLAN-Verbindung. */
+    /** @brief Verarbeitet genau einen zentral zugeordneten Kontakt. @param phase Press/Move/Release/Cancel. @param x Physische X-Koordinate. @param y Physische Y-Koordinate. @return Navigation, sobald der Kontakt erstmals in einem aktivierten Symbol liegt (Press oder Move), bis Release keine weitere Aktion. Außerhalb der Symbole keine Navigation, das Radio-Symbol reagiert nur bei bestehender WLAN-Verbindung. */
     Action touch(TouchPhase phase, int32_t x, int32_t y);
 
     /** @brief Meldet erfolgreiche Ressourcenvorbereitung. @return true nach erfolgreichem begin. */

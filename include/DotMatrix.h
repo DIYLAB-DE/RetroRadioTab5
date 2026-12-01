@@ -251,7 +251,7 @@ private:
     bool _scrollTimed;       ///< zeitbasiertes Scrolling aktiv?
     int _scrollSpeedPps;     ///< Pixel pro Sekunde
     uint32_t _lastScrollMs;  ///< Zeitstempel des letzten Updates
-    int32_t _scrollOffsetFP; ///< Scroll-Offset in 16.16 Fixed-Point
+    int32_t _scrollOffsetFP; ///< Scroll-Versatz im 16.16-Festkommaformat
 
     static const int CHAR_COLS = 5; ///< Spalten pro Zeichen
     static const int CHAR_ROWS = 7; ///< Zeilen pro Zeichen

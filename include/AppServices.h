@@ -16,6 +16,7 @@
 #include <freertos/task.h>
 #include <cstdio>
 
+/** @brief Kartenzustand des FTP-Dienstes im Dienstworker, definiert in FtpFiles.cpp. */
 struct FtpWorker;
 class FatDirectory;
 
@@ -171,7 +172,7 @@ public:
         return m_timeRevision.load();
     }
 
-    /** @brief Prüft/serialisiert nur das versionierte Konfigurationsformat. */
+    /** @brief Prüft eine Konfiguration mit Tab5Config::valid. @return true bei gültigen Werten. */
     static bool validConfiguration(const Settings::Configuration &config);
     /** @brief Art eines Dateiauftrags der Weboberfläche. */
     enum class WebFileKind : uint8_t

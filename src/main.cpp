@@ -26,7 +26,9 @@
 #include "Logger.h"
 #include "WebPortal.h"
 #include "FtpService.h"
+#include "AmSender.h"
 #include "BtSender.h"
+#include "Tab5Units.h"
 #include "HostedMemory.h"
 #include <esp_ota_ops.h>
 #include <driver/temperature_sensor.h>
@@ -48,7 +50,8 @@ namespace
     constexpr size_t PsramTestBytes = 1024 * 1024; ///< Größe des PSRAM-Prüfpuffers beim Start
     constexpr uint32_t AudioStartupTimeoutMs = 1000; ///< Wartezeit auf den Start des Audioworkers
     constexpr uint32_t AudioOutputSettlingMs = 100; ///< So lange muss frisches PCM anliegen, bevor der Ausgang freigegeben wird
-    constexpr uint32_t KnobGlideStepMs = 25; ///< Abstand der Anzeigestufen, wenn der Drehknopf einer Meldung des Kopfhörers folgt: ein Tastendruck (6 bis 7 Stufen) gleitet in rund 0,15 s
+    constexpr uint32_t UnitLedsMs = 40; ///< Abstand, in dem das Bild der LEDs der Bedieneinheiten neu gerechnet wird, fein genug für ihren weichen Puls
+    constexpr uint32_t KnobGlideStepMs = 25; ///< Abstand der Anzeigestufen, wenn der Drehknopf einer Meldung des Kopfhörers oder dem Drehgeber einer Bedieneinheit folgt: ein Tastendruck am Kopfhörer (6 bis 7 Stufen) gleitet in rund 0,15 s
     constexpr size_t InternalMallocLimit = 1024; ///< malloc/new bis zu dieser Größe zuerst intern, darüber zuerst im PSRAM (Arduino-Vorgabe 4096). Die WLAN-Paketkopien von esp_hosted (rund 1,5 KB, von lwIP bis zum Lesen gehalten) zersplittern sonst den internen DMA-Speicher, den I2S, Kartentreiber und der Rückfallweg der esp_hosted-Transportpuffer (HostedMemory) am Stück brauchen
     uint32_t s_stationsRevision = 1; ///< Zähler der Senderliste für die Weboberfläche
     /** @brief Aktive Ansicht. */
@@ -89,6 +92,11 @@ namespace
     FtpService s_ftp;
     bool s_ftpReady = false; ///< FTP-Dienst angelegt, eingeschaltet wird er nur per Schalter
     BtSender s_btSender; ///< Steuerung und Leitungstest des Bluetooth-Senders, seine Leitungen sind ohne versorgten Pico Eingänge mit Pull-down
+    AmSender s_amSender; ///< AM-Sender einer Adapterplatine, seine drei Leitungen bleiben unberührt, solange er nie eingeschaltet war
+    bool s_busPower = false; ///< Bus-5-V nach dem letzten gelungenen Schalten an. Eine Adapterplatine gilt damit als versorgt
+    Tab5Units s_units; ///< Bedieneinheiten an Port A, ein eigener Task sucht sie, fragt sie ab und stellt ihre LEDs
+    UnitControls::Controller s_unitControls; ///< Bedienlogik der Einheiten, nur im UI-Task
+    uint32_t s_unitLedsAt = 0; ///< millis() der letzten Übergabe des LED-Bilds an s_units
     constexpr const char *RdsDefaultName = "RetroRadio"; ///< RDS-Programmname ohne laufenden Sender, der Pico kürzt ihn auf acht Zeichen
     uint32_t s_btVersion = 0; ///< Zuletzt an die Einstellungen gegebener Änderungszähler von s_btSender
     bool s_webReady = false, s_webRestart = false, s_webModernRestart = false;
@@ -114,7 +122,7 @@ namespace
     uint8_t s_speakerVolume = AudioManager::DefaultVolume, s_speakerBeforeMute = 10; ///< Stellung und Rückkehrpegel des Drehknopfs für den Lautsprecher, gemerkt für die Dauer des Bluetooth-Tonwegs
     int16_t s_btLevel = -1; ///< Kopfhörerlautstärke 0..127 laut letztem Stand von s_btSender, -1 unbekannt
     uint32_t s_btReports = 0, s_btAppliedReports = 0; ///< Zähler der KOPFHOERER-Meldungen laut Stand und zuletzt vom Drehknopf übernommen
-    uint8_t s_shownVolume = AudioManager::DefaultVolume; ///< Angezeigte Stellung des Drehknopfs in Radio und SD-Player. Gleich s_volume, außer sie gleitet nach einer Meldung des Kopfhörers stufenweise nach
+    uint8_t s_shownVolume = AudioManager::DefaultVolume; ///< Angezeigte Stellung des Drehknopfs in Radio und SD-Player. Gleich s_volume, außer sie gleitet nach einer Meldung des Kopfhörers oder einem Drehschritt einer Bedieneinheit stufenweise nach
     uint32_t s_shownAt = 0; ///< millis() der letzten Anzeigestufe
     bool s_radioFailed = false, s_sdFailed = false, s_restart = false;
     bool s_touchSuppressed = false; ///< Kontakt, der wegen eines Web-Screenshots bis zum Loslassen übergangen wird
@@ -129,8 +137,8 @@ namespace
     uint32_t s_sdPlayback = 0, s_sdTrack = 0, s_sdMedia = 0, s_sdAck = 0, s_sdControl = 0, s_sdStop = 0, s_sdRevision = 0;
     uint32_t s_lastStatus = 0;
     uint32_t s_firmwareBytes = 0, s_flashBytes = 0, s_psramBytes = 0; ///< Unveränderliche Geräteangaben, einmalig vor der UI-Schleife ermitteln.
-    Settings::BusScan s_i2cInternal = Settings::BusScan::NotChecked, s_i2cPortA = Settings::BusScan::NotChecked; ///< Ergebnis des einmaligen I2C-Startscans (Adressen 0x08..0x77)
-    char s_i2cInternalList[64] = {}, s_i2cPortAList[48] = {};
+    Settings::BusScan s_i2cInternal = Settings::BusScan::NotChecked, s_i2cPortA = Settings::BusScan::NotChecked; ///< Ergebnis der I2C-Suche (Adressen 0x08..0x77): intern einmal beim Start, Port A aus der letzten Suche von s_units
+    char s_i2cInternalList[64] = {}, s_i2cPortAList[64] = {};
     temperature_sensor_handle_t s_chipTemp = nullptr; ///< Interner Temperatursensor des P4, ab dem Start dauerhaft aktiv
     uint32_t s_restartAt = 0, s_wifiWaitingAt = 0;
     bool s_powerOff = false;                   ///< Das Ausschalten ist angefordert und wartet auf Tonende und freie Karte
@@ -353,7 +361,7 @@ namespace
         return s_codecReady;
     }
 
-    /** @brief Führt die angezeigte Knopfstellung alle KnobGlideStepMs um eine Stufe an den Pegel heran, nur nach einer Meldung des Kopfhörers weicht sie ab. @param now millis(). */
+    /** @brief Führt die angezeigte Knopfstellung alle KnobGlideStepMs um eine Stufe an den Pegel heran. Sie weicht nur nach einer Meldung des Kopfhörers und nach einem Drehschritt einer Bedieneinheit ab. @param now millis(). */
     void glideKnob(uint32_t now)
     {
         if (s_shownVolume == s_volume || now - s_shownAt < KnobGlideStepMs)
@@ -362,7 +370,7 @@ namespace
         s_shownVolume = s_shownVolume < s_volume ? s_shownVolume + 1 : s_shownVolume - 1;
     }
 
-    /** @brief Übernimmt den Tonweg des Bluetooth-Senders: Ist der Kopfhörer verbunden (BtSender::headphone()), gehört ihm der Ton in Stereo mit vollem Softwarepegel, enableAudio gibt ihn dort frei, und der Drehknopf zeigt und regelt die Kopfhörerlautstärke, sobald der Kopfhörer sie gemeldet hat. Seine Tasten bewegen den Knopf mit. Endet die Verbindung, gewollt oder nicht, schaltet das Tab5 stumm wie mit der Stummtaste und stellt den Knopf auf den Lautsprecherpegel von vorher zurück. „Ton an“ spielt danach über Lautsprecher bzw. Buchse. Optischer Ausgang und UKW-Modulator des Pico bekommen den Ton unabhängig davon, solange der Pico versorgt ist. */
+    /** @brief Übernimmt den Tonweg des Bluetooth-Senders: Ist der Kopfhörer verbunden (BtSender::headphone()), gehört ihm der Ton in Stereo mit vollem Softwarepegel, enableAudio gibt ihn dort frei, und der Drehknopf zeigt und regelt die Kopfhörerlautstärke, sobald der Kopfhörer sie gemeldet hat. Seine Tasten bewegen den Knopf mit. Endet die Verbindung, gewollt oder nicht, schaltet das Tab5 stumm wie mit dem Stumm-Button und stellt den Knopf auf den Lautsprecherpegel von vorher zurück. „Ton an“ spielt danach über Lautsprecher bzw. Buchse. Optischer Ausgang und UKW-Modulator des Pico bekommen den Ton unabhängig davon, solange der Pico versorgt ist. */
     void updateBluetoothOutput()
     {
         const bool headphone = s_btSender.headphone();
@@ -401,10 +409,11 @@ namespace
         }
     }
 
-    /** @brief Gibt die UKW-Einstellungen (Schalter, Frequenz, Leistung) an den Bluetooth-Sender, der sie an den Modulator des Pico weiterreicht, sobald einer da ist. Für die gespeicherte Konfiguration und die Vorschau der UKW-Seite. */
-    void applyUkw(const Settings::Configuration &config)
+    /** @brief Gibt die UKW-Einstellungen (Schalter, Frequenz, Leistung) an den Bluetooth-Sender, der sie an den Modulator des Pico weiterreicht, sobald einer da ist, und die AM-Einstellungen (Zustand, Frequenz) an den AM-Sender, der sie im nächsten Durchlauf der Hauptschleife schreibt. Für die gespeicherte Konfiguration und die Vorschau der UKW-Seite. */
+    void applyTransmitters(const Settings::Configuration &config)
     {
         s_btSender.setUkw(config.ukwEnabled, config.ukwKhz, config.ukwPower);
+        s_amSender.set(config.amMode, config.amKhz);
     }
 
     /** @brief Merkt den zentralen Radiozustand aus allen Bedienwegen ohne I/O, der Dienst fasst tatsächliche Änderungen zusammen. */
@@ -444,7 +453,7 @@ namespace
         if (s_screen == Screen::Settings && screen != Screen::Settings)
         {
             applyScreen(s_config.brightness, s_config.rotation, s_config.autoRotate);
-            applyUkw(s_config);
+            applyTransmitters(s_config);
             s_services.restoreWifi();
         }
         s_home.hide();
@@ -646,21 +655,257 @@ namespace
             requestPowerOff(false);
     }
 
-    /** @brief Führt externe Senderwahl ebenfalls durch die native Zeigerbewegung. */
-    void nextStation(int direction)
+    /** @brief Führt externe Senderwahl ebenfalls durch die native Zeigerbewegung. @param steps Zahl der Sender mit Adresse vor (positiv) oder zurück, am Ende der Liste geht es am anderen Ende weiter. Gewählt wird einmal, das Ziel. */
+    void nextStation(int steps)
     {
         if (s_screen != Screen::Radio)
             showScreen(Screen::Radio);
-        const int count = s_stations.getStationCount();
-        for (int i = 1; i <= count; ++i)
+        const int count = s_stations.getStationCount(), direction = steps < 0 ? -1 : 1;
+        int target = -1, from = s_selectedStation;
+        for (int left = abs(steps); left > 0; --left)
         {
-            const int index = (s_selectedStation + direction * i + count) % count;
-            Station station;
-            if (s_stations.getStation(index, station) && station.url[0])
+            int found = -1;
+            for (int i = 1; i <= count && found < 0; ++i)
             {
-                radioAction(s_radio.selectStation(index, millis()));
-                return;
+                const int index = ((from + direction * i) % count + count) % count;
+                Station station;
+                if (s_stations.getStation(index, station) && station.url[0])
+                    found = index;
             }
+            if (found < 0)
+                break;
+            target = from = found;
+        }
+        if (target >= 0)
+            radioAction(s_radio.selectStation(target, millis()));
+    }
+
+    /** @brief Sucht den Favoriten mit der Nummer aus dem Favoritendialog: die Sender mit Favoritenmerker in der Reihenfolge der Senderliste. @param number Ab 1. @return Senderindex, -1 ohne solchen Favoriten oder ohne Adresse. */
+    int presetStation(int number)
+    {
+        const int count = s_stations.getStationCount();
+        for (int i = 0, found = 0; i < count; ++i)
+        {
+            Station station;
+            if (s_stations.getStation(i, station) && station.preset && ++found == number)
+                return station.url[0] ? i : -1;
+        }
+        return -1;
+    }
+
+    /** @brief Nummer des gewählten Senders unter den Favoriten, 0 ohne. Gesucht wird nur nach einem Wechsel des Senders oder der Senderliste. */
+    uint8_t activePreset()
+    {
+        static int station = -2;
+        static uint32_t revision = 0;
+        static uint8_t number = 0;
+        if (station == s_selectedStation && revision == s_stationsRevision)
+            return number;
+        station = s_selectedStation;
+        revision = s_stationsRevision;
+        number = 0;
+        for (int i = 0, found = 0; i <= station; ++i)
+        {
+            Station entry;
+            if (!s_stations.getStation(i, entry) || !entry.preset)
+                continue;
+            ++found;
+            if (i == station && entry.url[0] && found <= UINT8_MAX)
+                number = static_cast<uint8_t>(found);
+        }
+        return number;
+    }
+
+    /** @brief Abbild der Zentrale für die Bedienlogik der Einheiten. Nur im UI-Task. */
+    UnitControls::State unitState()
+    {
+        UnitControls::State state;
+        state.screen = s_screen == Screen::Home ? UnitControls::Screen::Home : s_screen == Screen::Radio ? UnitControls::Screen::Radio
+                                                                           : s_screen == Screen::Sd      ? UnitControls::Screen::Sd
+                                                                                                         : UnitControls::Screen::Settings;
+        state.sleeping = s_timeWindow.sleeping();
+        state.locked = s_access.active();
+        state.muted = s_userMuted;
+        state.volume = s_volume;
+        state.maxVolume = AudioManager::MaxVolume;
+        if (s_screen == Screen::Radio)
+        {
+            state.modal = s_radio.modal();
+            state.presets = s_radio.presetsOpen();
+            state.sleepDialog = s_radio.sleepDialogOpen();
+            state.sleepRunning = s_radio.sleepTimerRunning();
+            state.preset = activePreset();
+        }
+        else if (s_screen == Screen::Sd)
+        {
+            using Source = SdPlaybackStatus::State;
+            using Target = UnitControls::Playback;
+            const Source playback = s_sd.playbackState();
+            state.modal = s_sd.modalActive();
+            state.folder = s_sd.folderOpen();
+            state.sleepDialog = s_sd.sleepDialogOpen();
+            state.sleepRunning = s_sd.sleepTimerRunning();
+            state.playback = playback == Source::Starting ? Target::Starting : playback == Source::Playing ? Target::Playing
+                                                                           : playback == Source::Paused    ? Target::Paused
+                                                                           : playback == Source::Stopped   ? Target::Stopped
+                                                                           : playback == Source::Ended     ? Target::Ended
+                                                                           : playback == Source::Error     ? Target::Error
+                                                                                                           : Target::Idle;
+        }
+        return state;
+    }
+
+    /** @brief Führt die Befehle der Bedieneinheiten über dieselben Wege aus wie Touch und USB. Nur im UI-Task. */
+    class UnitActions final : public UnitControls::Actions
+    {
+    public:
+        void changeVolume(uint8_t volume) override
+        {
+            // Der Pegel gilt sofort, die Anzeige gleitet in glideKnob() nach, statt um die Rastung des Drehgebers zu springen.
+            const uint8_t shown = s_shownVolume;
+            RetroRadio::Input input;
+            input.action = RetroRadio::Action::Volume;
+            input.value = volume;
+            radioAction(input);
+            s_shownVolume = shown;
+        }
+
+        void toggleMute() override
+        {
+            RetroRadio::Input input;
+            input.action = RetroRadio::Action::Mute;
+            radioAction(input);
+        }
+
+        void stepStation(int steps) override
+        {
+            nextStation(steps);
+        }
+
+        void togglePresets() override
+        {
+            s_radio.togglePresets(millis());
+        }
+
+        void selectPreset(uint8_t number) override
+        {
+            const int station = presetStation(number);
+            if (station < 0)
+                return;
+            if (s_screen != Screen::Radio)
+                showScreen(Screen::Radio);
+            s_radio.closePresets();
+            radioAction(s_radio.selectStation(station, millis()));
+        }
+
+        void moveCursor(int steps) override
+        {
+            if (s_screen == Screen::Radio)
+                s_radio.moveCursor(steps);
+            else if (s_screen == Screen::Sd)
+                s_sd.moveCursor(steps);
+        }
+
+        void confirmCursor(bool held) override
+        {
+            if (s_screen == Screen::Radio)
+                s_radio.confirmCursor();
+            else if (s_screen == Screen::Sd)
+                s_sd.confirmCursor(held);
+        }
+
+        void pressSdKey(UnitControls::SdKey key) override
+        {
+            using Source = UnitControls::SdKey;
+            using Target = SdPlayer::Key;
+            if (s_screen == Screen::Sd)
+                s_sd.press(key == Source::Previous ? Target::Previous : key == Source::PlayPause ? Target::PlayPause
+                                                                    : key == Source::Stop        ? Target::Stop
+                                                                    : key == Source::Next        ? Target::Next
+                                                                    : key == Source::Folder      ? Target::Folder
+                                                                                                 : Target::FolderCancel,
+                           millis());
+        }
+
+        void openSleepTimer() override
+        {
+            if (s_screen == Screen::Radio)
+                s_radio.openSleepTimer(millis());
+            else if (s_screen == Screen::Sd)
+                s_sd.openSleepTimer(millis());
+        }
+
+        void chooseSleep(int choice) override
+        {
+            if (s_screen == Screen::Radio)
+                s_radio.chooseSleep(choice);
+            else if (s_screen == Screen::Sd)
+                s_sd.chooseSleep(choice);
+        }
+
+        void switchTo(UnitControls::Screen screen) override
+        {
+            showScreen(screen == UnitControls::Screen::Home ? Screen::Home : screen == UnitControls::Screen::Radio ? Screen::Radio
+                                                                         : screen == UnitControls::Screen::Sd      ? Screen::Sd
+                                                                                                                   : Screen::Settings);
+        }
+
+        void standby() override
+        {
+            applyWindow(s_timeWindow.sleepNow(), millis());
+        }
+
+        void wake() override
+        {
+            applyWindow(s_timeWindow.wakeNow(), millis());
+        }
+    };
+
+    /** @brief Hängt eine Adresse an die kommagetrennte Liste an. Eine zu lange Liste endet mit ", ...". @return false, wenn die Liste voll ist. */
+    bool appendI2cAddress(char *list, size_t size, uint8_t address)
+    {
+        char item[8];
+        snprintf(item, sizeof(item), "%s0x%02X", list[0] ? ", " : "", address);
+        if (strlen(list) + strlen(item) + 6 > size)
+        {
+            stringutils::safeAppend(list, size, ", ...");
+            return false;
+        }
+        stringutils::safeAppend(list, size, item);
+        return true;
+    }
+
+    /** @brief Übernimmt ein neues Suchergebnis von Port A, führt die Ereignisse der Bedieneinheiten aus und übergibt das Bild ihrer LEDs. Wartet nie am Bus, den bedient der Task von s_units. Ohne Einheit bleibt es bei zwei Abfragen ohne Wirkung. @param now millis() des Durchlaufs. @param blocked Ein Web-Screenshot überträgt, die Bedienung ruht wie beim Touch. */
+    void updateUnits(uint32_t now, bool blocked)
+    {
+        Tab5Units::Scan scan;
+        if (s_units.takeScan(scan))
+        {
+            s_i2cPortA = scan.blocked ? Settings::BusScan::Blocked : Settings::BusScan::Done;
+            s_i2cPortAList[0] = 0;
+            for (uint8_t address = 0x08; address < 0x78; ++address)
+                if ((scan.found[address >> 3] & (1U << (address & 7))) && !appendI2cAddress(s_i2cPortAList, sizeof(s_i2cPortAList), address))
+                    break;
+            LOG_INFO_F("I2C Port A (%d): %s", static_cast<int>(s_i2cPortA), s_i2cPortAList);
+            s_lastStatus = 0;
+        }
+        UnitActions actions;
+        UnitControls::Event event;
+        while (s_units.poll(event))
+        {
+            // Während der Sperre verfallen Ereignisse. Die Logik vergisst dabei gehaltene Buttons, damit ein verpasstes Loslassen später nichts auslöst.
+            if (blocked)
+                s_unitControls.reset();
+            else
+                s_unitControls.handle(event, unitState(), actions);
+        }
+        if (blocked || !s_units.active())
+            return;
+        s_unitControls.update(now, unitState(), actions);
+        if (now - s_unitLedsAt >= UnitLedsMs)
+        {
+            s_unitLedsAt = now;
+            s_units.setLeds(s_unitControls.leds(now, unitState()));
         }
     }
 
@@ -833,7 +1078,7 @@ namespace
             }
             else if (request.type == T::PreviewUkw)
             {
-                applyUkw(request.configuration);
+                applyTransmitters(request.configuration);
                 completeSettings(request, true);
             }
             else if (request.type == T::SetVolume)
@@ -970,7 +1215,7 @@ namespace
                     s_radio.setEyeStyle(s_config.eyeStyle);
                     applySound(s_services.sound());
                     applyScreen(s_config.brightness, s_config.rotation, s_config.autoRotate);
-                    applyUkw(s_config);
+                    applyTransmitters(s_config);
                     s_home.setSecondSweep(s_config.secondSweep);
                     Logger::getInstance().setEnabled(s_config.serialLogs);
                     if (s_screen == Screen::Settings)
@@ -1290,42 +1535,16 @@ namespace
     {
         list[0] = 0;
         for (uint8_t address = 0x08; address < 0x78; ++address)
-        {
-            if (!bus.scanID(address, frequency))
-                continue;
-            char item[8];
-            snprintf(item, sizeof(item), "%s0x%02X", list[0] ? ", " : "", address);
-            if (strlen(list) + strlen(item) + 6 > size)
-            {
-                stringutils::safeAppend(list, size, ", ...");
+            if (bus.scanID(address, frequency) && !appendI2cAddress(list, size, address))
                 break;
-            }
-            stringutils::safeAppend(list, size, item);
-        }
     }
 
-    /** @brief Einmaliger I2C-Startscan: interner Bus und Port A, der danach wieder freigegeben wird. Nur vor dem Start von Audio, Diensten und Touchschleife aufrufen, damit kein anderer Zugriff dazwischenkommt. */
-    void scanI2cBuses()
+    /** @brief Einmaliger I2C-Startscan des internen Busses. Nur vor dem Start von Audio, Diensten und Touchschleife aufrufen, damit kein anderer Zugriff dazwischenkommt. Port A sucht der Task von s_units ab, sobald die Bus-5-V anliegen, das Ergebnis übernimmt updateUnits(). */
+    void scanInternalI2c()
     {
         scanI2cBus(M5.In_I2C, Tab5Board::I2cFrequency, s_i2cInternalList, sizeof(s_i2cInternalList));
         s_i2cInternal = Settings::BusScan::Done;
-        const int sda = M5.Ex_I2C.getSDA(), scl = M5.Ex_I2C.getSCL();
-        if (sda >= 0 && scl >= 0)
-        {
-            // Eine auf Low gezogene Leitung gilt als blockierter Bus und wird nicht abgefragt (wie im Startscan von RetroRadio).
-            pinMode(sda, INPUT_PULLUP);
-            pinMode(scl, INPUT_PULLUP);
-            delayMicroseconds(50);
-            if (!digitalRead(sda) || !digitalRead(scl))
-                s_i2cPortA = Settings::BusScan::Blocked;
-            else if (M5.Ex_I2C.begin())
-            {
-                scanI2cBus(M5.Ex_I2C, 100000, s_i2cPortAList, sizeof(s_i2cPortAList));
-                M5.Ex_I2C.release();
-                s_i2cPortA = Settings::BusScan::Done;
-            }
-        }
-        LOG_INFO_F("I2C Startscan intern: %s | Port A (%d): %s", s_i2cInternalList, static_cast<int>(s_i2cPortA), s_i2cPortAList);
+        LOG_INFO_F("I2C Startscan intern: %s", s_i2cInternalList);
     }
 
     /** @brief Ergebnis von switchBusPower(). */
@@ -1362,7 +1581,10 @@ namespace
         if (on && !wasOn && s_btSender.picoAwake())
             result = BusPowerResult::Foreign;
         else if (Tab5Board::setBusPower(on))
+        {
             result = BusPowerResult::Done;
+            s_busPower = on;
+        }
         const bool e1AfterRead = Tab5Board::readExpander(Tab5Board::ExpanderAddress, e1After);
         const bool e2AfterRead = Tab5Board::readExpander(Tab5Board::Expander2Address, e2After);
         char texts[4][20];
@@ -1473,7 +1695,6 @@ namespace
         float chipTemp = 0.0f;
         status.chipTempValid = s_chipTemp && temperature_sensor_get_celsius(s_chipTemp, &chipTemp) == ESP_OK;
         status.chipTempC10 = status.chipTempValid ? static_cast<int16_t>(lroundf(chipTemp * 10.0f)) : 0;
-        status.ftpEnabled = s_ftpReady && s_ftp.enabled();
         stringutils::safeCopy(status.device, "M5Stack Tab5 · ESP32-P4");
         stringutils::safeCopy(status.firmware, FW_VERSION);
         s_settings.setStatus(status);
@@ -1835,6 +2056,41 @@ namespace
             LOG_PLAIN_F("FTP_USB INVALID");
     }
 
+    /** @brief Verarbeitet eine USB-Zeile \@unit...: Ohne Zusatz meldet sie Zustand und Zähler von s_units. \@unit:t:<Knopf>:<Zählschritte>, \@unit:k:<Knopf>:<0|1> und \@unit:b:<Maske hex> speisen ein Ereignis in die Bedienlogik ein, als käme es von der Einheit. Gehaltene Buttons erkennt die Logik nur mit angeschlossener Einheit, weil updateUnits() sie sonst nicht antreibt. */
+    void receiveUnit(const char *line)
+    {
+        if (strcmp(line, "@unit") == 0)
+        {
+            const auto stats = s_units.stats();
+            LOG_PLAIN_F("UNITS 8Encoder=%u ByteButton=%u Runden=%lu Fehler=%lu Aufgeschoben=%lu Letzte=%lu us Längste=%lu us", stats.encoder, stats.keys, static_cast<unsigned long>(stats.cycles), static_cast<unsigned long>(stats.errors), static_cast<unsigned long>(stats.dropped), static_cast<unsigned long>(stats.lastUs), static_cast<unsigned long>(stats.maxUs));
+            return;
+        }
+        int index = 0, value = 0, end = 0;
+        unsigned mask = 0;
+        UnitControls::Event event;
+        event.at = millis();
+        if (sscanf(line, "@unit:t:%d:%d%n", &index, &value, &end) == 2 && !line[end] && index >= 0 && index < UnitControls::Knobs)
+            event.type = UnitControls::Event::Type::Turn;
+        else if (sscanf(line, "@unit:k:%d:%d%n", &index, &value, &end) == 2 && !line[end] && index >= 0 && index < UnitControls::Knobs && (value == 0 || value == 1))
+            event.type = UnitControls::Event::Type::Knob;
+        else if (sscanf(line, "@unit:b:%x%n", &mask, &end) == 1 && !line[end] && mask <= 0xFF)
+        {
+            event.type = UnitControls::Event::Type::Keys;
+            index = 0;
+            value = static_cast<int>(mask);
+        }
+        else
+        {
+            LOG_PLAIN_F("UNITS Befehl ungültig: %s", line);
+            return;
+        }
+        event.index = static_cast<uint8_t>(index);
+        event.value = value;
+        UnitActions actions;
+        s_unitControls.handle(event, unitState(), actions);
+        LOG_PLAIN_F("UNITS eingespeist: %s", line);
+    }
+
     /** @brief Verarbeitet eine USB-Zeile \@bt:...: test stößt den Leitungstest an (Ergebnis als Zeilen „BT TEST ...“), 5v:an und 5v:aus schalten die Bus-5-V bis zum nächsten Neustart, suche, verbinde:<Adresse>, trenne, vergiss, status und testton gehen als Befehl an den Pico (Antworten als Zeilen „BT PICO ...“). Jede andere Zeile ergibt BT_USB INVALID. */
     void receiveBt(const char *line)
     {
@@ -1950,9 +2206,14 @@ namespace
         LOG_PLAIN_F("AKKU_USB Simulation=%u Erkannt=%u Prozent=%u Netz=%u", battery.simulated, battery.present, battery.percent, battery.external);
     }
 
-    /** @brief Verarbeitet eine USB-Zeile: \@touch:<p|m|r>:<x>:<y> speist einen Kontakt über denselben zentralen Eingabeweg wie den GT911 ein, \@thema:<N> speichert das Thema und startet neu, \@modernfarbe:... speichert Grundfarben von Modern und startet neu, \@ftp:... steuert den FTP-Dienst, \@bt:... steuert den Bluetooth-Sender, \@codec protokolliert die ES8388- und E1-Register, \@codec:<reg>:<wert> (hex) schreibt zur Diagnose ein ES8388-Register, jede andere Zeile gilt als WLAN-Profil. */
+    /** @brief Verarbeitet eine USB-Zeile: \@touch:<p|m|r>:<x>:<y> speist einen Kontakt über denselben zentralen Eingabeweg wie den GT911 ein, \@thema:<N> speichert das Thema und startet neu, \@modernfarbe:... speichert Grundfarben von Modern und startet neu, \@ftp:... steuert den FTP-Dienst, \@bt:... steuert den Bluetooth-Sender, \@unit... meldet die Bedieneinheiten an Port A und speist deren Ereignisse ein, \@codec protokolliert die ES8388- und E1-Register, \@codec:<reg>:<wert> (hex) schreibt zur Diagnose ein ES8388-Register, \@akku:... simuliert die Akkuanzeige oder fordert das Ausschalten an, jede andere Zeile gilt als WLAN-Profil. */
     void receiveDiagnosticLine(char *line)
     {
+        if (strncmp(line, "@unit", 5) == 0)
+        {
+            receiveUnit(line);
+            return;
+        }
         if (strcmp(line, "@codec") == 0)
         {
             logCodecRegisters();
@@ -2000,7 +2261,7 @@ namespace
         }
         char phase = 0;
         int x = -1, y = -1, end = 0;
-        if (sscanf(line, "@touch:%c:%d:%d%n", &phase, &x, &y, &end) != 3 || line[end] || x < 0 || x >= 1280 || y < 0 || y >= 720 || (phase != 'p' && phase != 'r' && phase != 'm') || (s_screen != Screen::Settings && s_screen != Screen::Home && s_screen != Screen::Radio && s_screen != Screen::Sd && !s_homeNavigationContact))
+        if (sscanf(line, "@touch:%c:%d:%d%n", &phase, &x, &y, &end) != 3 || line[end] || x < 0 || x >= 1280 || y < 0 || y >= 720 || (phase != 'p' && phase != 'r' && phase != 'm'))
             return;
         handleTouch(phase == 'p' ? SettingsUi::TouchPhase::Press : phase == 'r' ? SettingsUi::TouchPhase::Release
                                                                                 : SettingsUi::TouchPhase::Move,
@@ -2142,6 +2403,8 @@ namespace
                     const int busPower = e1Read ? Tab5Board::busPowerSelected(e1) : -1, busLevel = e1Read ? (e1.input & Tab5Board::BusPowerMask) != 0 : -1;
                     LOG_PLAIN_F("BT Pico=%u Stand=%s Zustand=%s Adresse=%s Treffer=%u Suche=%s Fehler=%s Version=%lu Ton=%u Ausgabe=%u PicoStumm=%u Rate=%lu Bus5V=%d EN=%d UKW=%s/%lu/%u/%lu/%s Wunsch=%u/%lu/%u Name=%s", bt.present, bt.stand[0] ? bt.stand : "-", BtProtocol::name(bt.link.state), bt.link.device.address[0] ? bt.link.device.address : "-", bt.link.hitCount, bt.link.searchDone ? "beendet" : "-", bt.link.error[0] ? bt.link.error : "-", static_cast<unsigned long>(bt.version), s_btSender.routed(), s_btOutput, bt.link.muted, static_cast<unsigned long>(bt.link.rate), busPower, busLevel, BtProtocol::name(bt.link.ukw.state), static_cast<unsigned long>(bt.link.ukw.khz), bt.link.ukw.power, static_cast<unsigned long>(bt.link.ukw.rate), bt.link.ukw.chip[0] ? bt.link.ukw.chip : "-", s_config.ukwEnabled, static_cast<unsigned long>(s_config.ukwKhz), s_config.ukwPower, bt.link.device.name);
                 }
+                const AmSender::Status am = s_amSender.status();
+                LOG_PLAIN_F("AM Modus=%u kHz=%lu Versorgt=%u Leitungen=%s Traeger=%u Wort=0x%07lx Schreibvorgaenge=%lu Leitungsfehler=%lu", am.mode, static_cast<unsigned long>(am.khz), am.powered, am.driven ? "getrieben" : "frei", am.carrier, static_cast<unsigned long>(am.word), static_cast<unsigned long>(am.writes), static_cast<unsigned long>(am.faults));
                 const auto hosted = HostedMemory::stats();
                 LOG_PLAIN_F("HOSTED PSRAM=%lu PSRAMBytes=%lu Intern=%lu InternBytes=%lu Groesste=%lu", static_cast<unsigned long>(hosted.psramCount), static_cast<unsigned long>(hosted.psramBytes), static_cast<unsigned long>(hosted.internalCount), static_cast<unsigned long>(hosted.internalBytes), static_cast<unsigned long>(hosted.largest));
                 LOG_PLAIN_F("HEAP DMAfrei=%u DMABlock=%u DMAminimum=%u InternBlock=%u", static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA)), static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA)), static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA)), static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
@@ -2154,8 +2417,9 @@ namespace
 /** @brief Initialisiert die bestätigte Hardware und die Module vor Wiedergabe. */
 void setup()
 {
-    // Als Erstes, vor jeder Wartezeit: Nach einem Software-Neustart treiben G6 und G16 bis G18 sonst weiter und speisen den stromlosen Pico (BtSender::releaseAfterReset).
+    // Als Erstes, vor jeder Wartezeit: Nach einem Software-Neustart treiben G6 und G16 bis G19 sonst weiter und speisen den stromlosen Pico (BtSender::releaseAfterReset).
     const uint8_t releasedLines = BtSender::releaseAfterReset();
+    const uint8_t releasedAmLines = AmSender::releaseAfterReset();
     Serial.setTxBufferSize(4096);
     Serial.begin(115200);
     delay(500);
@@ -2171,11 +2435,13 @@ void setup()
     if (releasedLines)
     {
         char lines[32] = {};
-        for (size_t i = 0; i < BtProtocol::IdleCount; ++i)
+        for (size_t i = 0; i < BtProtocol::OwnedCount; ++i)
             if (releasedLines & (1u << i))
-                snprintf(lines + strlen(lines), sizeof(lines) - strlen(lines), " G%u", BtProtocol::IdlePins[i]);
+                snprintf(lines + strlen(lines), sizeof(lines) - strlen(lines), " G%u", BtProtocol::OwnedPins[i]);
         LOG_PLAIN_F("BT LEITUNG nach Neustart freigegeben:%s", lines);
     }
+    if (releasedAmLines)
+        LOG_PLAIN_F("AM LEITUNG nach Neustart freigegeben:%s%s%s", releasedAmLines & 1u ? " FSYNC" : "", releasedAmLines & 2u ? " SCLK" : "", releasedAmLines & 4u ? " SDATA" : "");
     if (!Tab5Board::silenceBeforeDisplay())
     {
         LOG_ERROR("Codec vor Displaystart nicht sicher stumm.");
@@ -2188,7 +2454,7 @@ void setup()
     // AppServices aktiviert die RTC später kontrolliert, damit M5.begin keine als verloren markierte Zeit übernehmen kann.
     config.internal_mic = config.internal_spk = false;
     config.external_speaker_value = config.external_display_value = 0;
-    // output_power = true schaltete auch USB-A (E2.P3) ein, die Bus-5-V für den Bluetooth-Sender schaltet switchBusPower() allein.
+    // output_power = true schaltet auch USB-A (E2.P3) ein, die Bus-5-V für den Bluetooth-Sender schaltet switchBusPower() allein.
     config.output_power = config.pmic_button = false;
     M5.begin(config);
     if (!psramPassed || !Tab5Board::muteRadio() || M5.Display.getBoard() != m5gfx::board_t::board_M5Tab5 || !M5.getDisplayCount())
@@ -2204,7 +2470,7 @@ void setup()
         return;
     }
     LOG_INFO_F("Beschleunigte DSI-Übertragung: %s", Tab5Render::begin(M5.Display) ? "vorbereitet" : "M5GFX-Fallback");
-    scanI2cBuses();
+    scanInternalI2c();
     LOG_INFO_F("LAGESENSOR BMI270=%s", s_orientation.begin() ? "bereit" : "FEHLT");
     // Messbereich 20..100 °C: der Chip wird im Betrieb wärmer als der vom Arduino-Helfer genutzte Bereich 10..50 °C.
     const temperature_sensor_config_t chipTempConfig = TEMPERATURE_SENSOR_CONFIG_DEFAULT(20, 100);
@@ -2266,7 +2532,7 @@ void setup()
     s_settings.setConfiguration(s_config, revision);
     s_home.setSecondSweep(s_config.secondSweep);
     applyScreen(s_config.brightness, s_config.rotation, s_config.autoRotate);
-    applyUkw(s_config);
+    applyTransmitters(s_config);
     s_audioSettings = s_services.sound();
     // Der Tonstrom geht immer mit vollem Softwarepegel an Codec und Pico. Laut und leise macht für Lautsprecher und Buchse der DAC (applyCodecLevel).
     g_audioManager.setVolume(AudioManager::MaxVolume);
@@ -2314,6 +2580,11 @@ void setup()
     LOG_INFO_F("BT Sender=%s", s_btSender.begin() ? "bereit" : "FEHLER");
     // Erst nach BtSender::begin(): G7 ist dann Eingang mit Pull-down, und ein Pico am Programmieradapter fällt auf, bevor die Bus-5-V gegen ihn arbeitet. Er startet so auch erst nach WLAN, Karte und Audio.
     switchBusPower(true, "Start");
+    // Port A bekommt seine 5 V mit dem Bus. Die Bedieneinheiten sucht ein eigener Task erst danach, der Start wartet nicht auf sie.
+    if (s_units.begin())
+        s_units.start();
+    else
+        LOG_ERROR("UNITS Task nicht angelegt, Port A bleibt unbenutzt");
     s_home.show();
     if (s_config.pinLock)
         s_access.activate(millis());
@@ -2333,10 +2604,10 @@ void loop()
     }
     const uint32_t now = millis();
     M5.update();
+    // Eine Adapterplatine hängt an der Bus-5-V oder mit einem Pico am Programmieradapter an dessen Versorgung.
+    s_amSender.service(now, s_busPower || s_btSender.routed());
     const auto touch = M5.Touch.getDetail();
-    // Solange ein Web-Screenshot überträgt, ruhen Zeichnen und Bedienung, die Anzeige steht still (in RetroRadio per setBlockGFX).
-    // Audio, Dienste und Webaufträge laufen weiter. Ein Kontakt von vor der Sperre wird abgebrochen,
-    // jeder Kontakt während der Sperre bis zum Loslassen übergangen.
+    // Solange ein Web-Screenshot überträgt, ruhen Zeichnen und Bedienung, die Anzeige steht still (in RetroRadio per setBlockGFX). Audio, Dienste und Webaufträge laufen weiter. Ein Kontakt von vor der Sperre wird abgebrochen, jeder Kontakt während der Sperre bis zum Loslassen übergangen.
     const bool gfxBlocked = s_web.shotBusy();
     if (s_touchSuppressed)
     {
@@ -2360,6 +2631,7 @@ void loop()
         handleTouch(SettingsUi::TouchPhase::Move, touch.x, touch.y, now);
     if (!touch.isPressed())
         s_timeWindow.observeTouch(false);
+    updateUnits(now, gfxBlocked);
     processSettings();
     powerOffWhenReady();
     forwardBluetooth();

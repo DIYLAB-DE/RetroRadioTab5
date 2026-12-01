@@ -4,6 +4,36 @@
 
 Hier steht, was sich von Version zu Version ändert, die neueste Version steht oben. Jede Version erscheint als [Release auf GitHub](https://github.com/DIYLAB-DE/RetroRadioTab5/releases) mit eigener Nummer. Die Nummer zeigt das Tab5 unter Einstellungen -> Info & Neustart und die Weboberfläche im Abschnitt System. Sie ändert sich nur mit einem neuen Release, auch wenn Du die Firmware selbst baust.
 
+## v26.12.1 vom 01.12.2026
+
+Das dritte reguläre Release, [v26.12.1 auf GitHub](https://github.com/DIYLAB-DE/RetroRadioTab5/releases/tag/v26.12.1). Der Bluetooth-Sender (Pico) braucht kein Update, seine Firmware bleibt bei 5.7.
+
+### Neu
+
+- Neu: Am roten Grove-Anschluss Port A bedienst Du Radio und SD-Player jetzt auch mit Knöpfen und Buttons, mit dem M5Stack 8Encoder und dem M5Stack ByteButton. Zwei Drehknöpfe stellen Lautstärke und Stumm, wechseln den Sender und bewegen eine Markierung durch Favoriten, Playlist und Dateidialog. Acht Buttons wählen die Favoriten, steuern die Wiedergabe im SD-Player, wechseln zwischen Radio, SD-Player und Hauptmenü, öffnen den Sleep-Timer und legen das Tab5 schlafen. Ihre LEDs zeigen den Zustand. Einzustellen ist nichts: Das Tab5 erkennt die Einheiten beim Start und auch nach dem Anstecken, jede arbeitet auch allein. Die Seite **Info & Neustart** nennt sie unter **I2C** in der Zeile für **Port A**. Ohne Einheit verhält sich das Tab5 wie bisher, der Touch bleibt immer bedienbar ([Bedieneinheiten an Port A](Bedienung.md#bedieneinheiten-an-port-a)).
+- Neu: Für eigene Erweiterungsplatinen stellt das Tab5 jetzt auch einen AM-Sender für Mittelwelle ein, gedacht für alte Radios ohne UKW. Den Träger erzeugt auf der Platine ein DDS-Chip AD9838 mit 16 MHz Takt. Das Tab5 stellt ihn über drei Kontakte am M5-Bus ein: FSYNC an Kontakt 8 (G45), SCLK an Kontakt 10 (G52) und SDATA an Kontakt 22 (G48). Die Frequenz wählst Du von 531 bis 1602 kHz im 9-kHz-Raster oder gibst sie über die Ziffern ein. Der Chip antwortet nicht, das Tab5 erkennt ihn deshalb nicht: Ob er da ist, sagt allein der Schalter. Solange der AM-Sender nie eingeschaltet war, bleiben die drei Kontakte unberührt. An einem Chip ist der AM-Sender noch nicht geprüft ([AM-Sender für Mittelwelle](Bluetooth-Sender.md#am-sender-für-mittelwelle)).
+- Neu: Für eigene Erweiterungsplatinen gibt das Tab5 am M5-Bus jetzt auch den Mastertakt des Tonstroms aus, an Kontakt 9 (G19) mit dem 256-Fachen der Abtastrate. Damit lässt sich dort ein DAC anschließen, der einen Mastertakt braucht. Der Takt liegt wie die drei I2S-Leitungen nur an, solange das Tab5 den Bluetooth-Sender erkannt hat. An einem DAC ist er noch nicht geprüft ([Verdrahtung](Bluetooth-Sender.md#verdrahtung)).
+
+### Geändert
+
+- Geändert: Ändert sich die Lautstärke, ohne dass ein Finger am Lautstärkeknopf liegt, etwa über einen Bluetooth-Kopfhörer, die Weboberfläche oder eine Bedieneinheit, läuft die Markierung des Knopfs in Radio und SD-Player jetzt weich zur neuen Stellung. Bisher sprang sie mit jeder Stufe um ein Zehntel des Kreises. Die Lautstärke selbst gilt weiter sofort, nach großen Sprüngen und beim Stummschalten steht die Markierung wie bisher gleich am Ziel.
+- Geändert: Die Seite **Einstellungen -> UKW** heißt jetzt **UKW/AM** und zeigt beide Sender untereinander: oben den UKW-Sender mit Frequenz und Leistung, unten den AM-Sender mit Schalter und Frequenz. Der erkannte UKW-Chip steht als Zeile unter der Leistung. Die Hinweise zu Frequenz und Leistungsstufen sind entfallen.
+- Geändert: Auf der Seite **Info & Neustart** steht **I2C** jetzt in zwei Zeilen: oben die eingebauten Bausteine des Tab5, darunter die Geräte an **Port A**. Mit mehreren Geräten an Port A reichte die eine Zeile nicht mehr. Dafür ist die Zeile **FTP** entfallen. Ob FTP eingeschaltet ist, zeigt weiter die Weboberfläche ([Info & Neustart](Bedienung.md#info--neustart)).
+- Geändert: Die Buttons der Bildschirmtastatur sind größer beschriftet und damit am Tab5 leichter abzulesen. Größe und Anordnung der Buttons sind unverändert.
+
+### Behoben
+
+- Behoben: Auf der Bildschirmtastatur fehlten einige Zeichen, auf Deutsch das Anführungszeichen `"`, auf Englisch `/`, `?`, `#`, `|`, `<` und `>`. Ein WLAN-Passwort mit einem dieser Zeichen ließ sich am Gerät in der jeweiligen Sprache nicht eingeben. Jetzt erreichst Du in beiden Sprachen alle Zeichen: Das Anführungszeichen liegt auf Deutsch bei Umschalt und 2, `/` und `?` liegen auf Englisch am Ende der unteren Buchstabenzeile, die übrigen in der Zeichenebene.
+- Behoben: Nach einer Übertragung, die länger als fünf Minuten dauerte, trennte das Tab5 die FTP-Verbindung sofort mit „421 Idle timeout“. Jetzt bleibt sie bestehen, die Frist von fünf Minuten zählt erst ab dem Ende der Übertragung.
+- Behoben: Ein Ordner ließ sich über eine andere Groß- und Kleinschreibung in seinen eigenen Unterordner umbenennen, etwa `Music` nach `MUSIC/x`. Der Ordner samt Inhalt konnte danach unerreichbar sein. Das Tab5 lehnt das jetzt ab, per FTP und im Datei-Manager des Webportals. Bei Umlauten in anderer Groß- und Kleinschreibung greift die Sperre noch nicht.
+- Behoben: Im Goniometer blieb nach Pause, Stopp oder Senderwechsel ein roter Rest im rechten äußeren Quadrat stehen, wenn es kurz davor aufgeleuchtet hatte. Jetzt sind danach alle vier Quadrate vollständig dunkel.
+- Behoben: Wer das Ausschalten der PIN-Sperre begonnen und die Einstellungen dann verlassen hatte, fand beim Zurückkehren den Hinweis und die schon getippten Ziffern noch vor. Jetzt endet eine angefangene Eingabe mit dem Verlassen der Einstellungen.
+- Behoben: Der Systemstatus im Webportal zeigte immer „ESP32-P4 Rev. 1.0 / 360 MHz“. Jetzt stehen dort die Revision und der Takt, die der Chip selbst meldet.
+- Behoben: Nach dem Ausschalten der PIN-Sperre im Webportal scheiterten „Speichern & neu starten“ und „Werkseinstellungen“ mit einer Fehlermeldung, bis die Seite neu geladen wurde. Jetzt geht beides sofort.
+- Behoben: „Zeit setzen“ im Webportal meldete „Ungültige Eingabe.“, wenn die gewählte Uhrzeit auf Sekunde 0 stand. Jetzt wird auch eine solche Uhrzeit angenommen.
+- Behoben: „Vorheriger Sender“ und „Nächster Sender“ im Webportal springen jetzt über leere Plätze der Senderliste zum nächsten belegten Sender, statt mit „Ungültige Eingabe.“ zu enden.
+- Behoben: Ein leerer Netzwerkname beim Speichern im Webportal zeigt jetzt den Hinweis, welche Zeichen erlaubt sind, statt „Ungültige Eingabe.“.
+
 ## Nachtrag vom 29.11.2026 zu v26.11.29
 
 Ohne neue Firmware, die Version bleibt v26.11.29. Wer sie schon aufgespielt hat, muss nichts tun.

@@ -78,7 +78,7 @@ private:
     lgfx::LGFX_Device *m_display = nullptr; ///< Ausgabedisplay
     int m_x = 0, m_y = 0;                   ///< Linke obere Ecke des Bereichs auf dem Display
     bool m_ready = false, m_force = true, m_tailWasGonio = false; ///< begin() erfolgreich, nächste Übertragung vollständig, der Goniometerfuß unter dem Streifen war zuletzt sichtbar
-    static constexpr uint32_t RefreshMs = 1000; ///< Abstand der vollständigen Auffrischung der eigenen Flächen samt Zwischenzeile bis zur Tastenreihe, unabhängig vom Zeilenvergleich
+    static constexpr uint32_t RefreshMs = 1000; ///< Abstand der vollständigen Auffrischung der eigenen Flächen samt Zwischenzeile bis zur Buttonreihe, unabhängig vom Zeilenvergleich
     uint32_t m_lastRefresh = 0;                 ///< Zeitpunkt der letzten vollständigen Auffrischung
 };
 #endif

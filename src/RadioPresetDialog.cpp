@@ -46,6 +46,7 @@ void RadioPresetDialog::start(Station *stations, int count)
 
     state = Active;
     selectedIndex = -1;
+    cursor = -1;
     touchState = TouchState();
     presetCount = 0;
     startTime = millis();
@@ -210,6 +211,14 @@ void RadioPresetDialog::processTouchInput()
         // Jede Berührung setzt den Timeout zurück
         startTime = millis();
 
+        // Der Finger übernimmt, die Markierung einer Bedieneinheit verschwindet
+        if (cursor >= 0)
+        {
+            if (cursor < presetCount)
+                presetButtons[cursor].drawButton(false);
+            cursor = -1;
+        }
+
         int buttonIndex = findButtonAtPosition(touch.x, touch.y);
 
         if (buttonIndex != touchState.activeButton)
@@ -222,7 +231,7 @@ void RadioPresetDialog::processTouchInput()
     }
     else if (touchState.isTouching)
     {
-        // Beim Loslassen gilt die zuletzt gedrückte Taste
+        // Beim Loslassen gilt der zuletzt gedrückte Button
         if (touchState.activeButton >= 0 && touchState.activeButton < presetCount)
             finish(presetEntries[touchState.activeButton].stationIndex);
         else if (touchState.activeButton == 99)
@@ -248,7 +257,7 @@ int RadioPresetDialog::findButtonAtPosition(int x, int y)
 
 void RadioPresetDialog::updateButtonHighlight(int newActiveButton)
 {
-    // touchState.activeButton enthält noch die alte Taste
+    // touchState.activeButton enthält noch den alten Button
     int oldActiveButton = touchState.activeButton;
 
     if (oldActiveButton != newActiveButton)
@@ -277,4 +286,41 @@ void RadioPresetDialog::finish(int result)
         callback = nullptr;
         cb(selectedIndex);
     }
+}
+
+void RadioPresetDialog::moveCursor(int steps)
+{
+    if (state != Active || presetCount == 0 || steps == 0 || touchState.isTouching)
+        return;
+
+    startTime = millis();
+
+    int target = steps > 0 ? 0 : presetCount - 1;
+    if (cursor >= 0 && cursor < presetCount)
+    {
+        target = cursor + steps;
+        if (target < 0)
+            target = 0;
+        else if (target >= presetCount)
+            target = presetCount - 1;
+    }
+
+    if (target == cursor)
+        return;
+
+    m_tft->startWrite();
+    if (cursor >= 0 && cursor < presetCount)
+        presetButtons[cursor].drawButton(false);
+    presetButtons[target].drawButton(true);
+    m_tft->endWrite();
+
+    cursor = target;
+}
+
+void RadioPresetDialog::confirmCursor()
+{
+    if (state != Active)
+        return;
+
+    finish(cursor >= 0 && cursor < presetCount ? presetEntries[cursor].stationIndex : -1);
 }

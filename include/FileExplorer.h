@@ -7,7 +7,7 @@
 #include "Strings_sdplayer.h"
 #include "UiButton.h"
 
-/** @brief Bereits zentral auf logische Displaykoordinaten gedrehte Berührung. */
+/** @brief Phase einer Berührung. */
 enum class SdTouchPhase : uint8_t
 {
     Press,   ///< Finger aufgesetzt
@@ -16,7 +16,7 @@ enum class SdTouchPhase : uint8_t
     Cancel   ///< Kontakt verworfen
 };
 
-/** @brief Eine Berührung mit Phase, Position und Zeit. */
+/** @brief Eine bereits zentral auf logische Displaykoordinaten gedrehte Berührung mit Phase, Position und Zeit. */
 struct SdTouch
 {
     SdTouchPhase phase; ///< Phase des Kontakts
@@ -97,6 +97,12 @@ public:
     bool open(uint32_t mediaGeneration, LangIndex language, bool canCollect, const char *path = "/");
     /** @brief Entwertet ausstehende Ergebnisse und fordert deren Abbruch an, auch bei voller Queue lokal geschlossen. */
     void cancel();
+    /** @brief Bewegt die Markierung für Bedienwege ohne Touch durch die Zeilen und holt sie in den sichtbaren Ausschnitt. Die Zeile „eine Ebene höher“ zählt mit. @param steps Zeilen vor (positiv) oder zurück, an den Enden bleibt die Markierung stehen. Die erste Bewegung setzt sie auf die erste oder letzte Zeile. */
+    void moveCursor(int steps);
+    /** @brief Löst die markierte Zeile aus. Ohne Markierung wirkungslos. @param held false öffnet einen Ordner und wählt eine Datei an oder ab, true wählt auch einen Ordner an oder ab, statt ihn zu öffnen. */
+    void confirmCursor(bool held);
+    /** @brief Übernimmt die Auswahl wie der Button Hinzufügen. Während eines laufenden Auftrags wirkungslos. */
+    void submitSelection();
     /** @brief Übernimmt ein Batch nur für den aktuellen Auftrag. @param result Ergebnis im UI-Kontext. @return true bei gültigem übernommenem Batch, false bei veralteten/ungültigen Daten. */
     bool acceptResult(const SdFileResult &result);
     /** @brief Ändert nur die Darstellungsprache. @param language Zentrale Sprache. */
@@ -145,19 +151,15 @@ private:
     Hit hitAt(int x, int y, int &row) const;
     /** @brief Zeichnet Rahmen und Dateizeilen aus bereits kopierten Daten. */
     void draw();
-    /** @brief Kürzt Text an UTF-8-Grenzen auf reale Schriftbreite. */
-    void text(lgfx::LGFX_Sprite &surface, const char *value, int x, int y, int width, uint16_t color, bool large = false);
 
     lgfx::LGFX_Device *m_display = nullptr; ///< Ziel der Übertragung
-    UiCanvas m_line, m_scene, m_view;       ///< Zeilenpuffer, Szene in Dialoggröße, Ausschnitt der Liste
-    UiButton m_ok, m_cancel;                ///< Tasten Hinzufügen und Abbrechen
+    UiCanvas m_scene, m_view;               ///< Szene in Dialoggröße, Ausschnitt der Liste
+    UiButton m_ok, m_cancel;                ///< Buttons Hinzufügen und Abbrechen
     uint16_t *m_icons[4]{};                 ///< Ordnersymbole: Ordner, Ordner gewählt, höher, höher gewählt
     uint32_t m_pressTime = 0;               ///< Zeit des Aufsetzens in ms
     bool m_held = false;                    ///< Der Finger ruht länger als 500 ms auf einer Zeile
     /** @brief Schaltet die Auswahl um: ein Ordner oder mehrere Dateien. */
     void toggle(int row);
-    lgfx::PointerWrapper m_fontData, m_smallData;    ///< Daten der großen und kleinen Schrift
-    lgfx::VLWfont m_font, m_small;                   ///< Große und kleine Schrift
     FileExplorerCallbacks m_callbacks;               ///< Rückrufe in die Zentrale
     SdFileEntry *m_entries = nullptr, *m_collected = nullptr; ///< Einträge des geöffneten Ordners. Rekursiv gesammelte Dateien, je MaxEntries
     bool m_selected[MaxEntries]{};                   ///< Markierung je Eintrag
@@ -165,7 +167,7 @@ private:
     uint16_t m_skipped = 0;                          ///< Übersprungene Einträge des geöffneten Ordners
     SdFileRequest m_request;                         ///< Laufender oder zuletzt gestellter Auftrag
     uint32_t m_sequence = 0, m_generation = 0;       ///< Auftragszähler, Kartengeneration seit open
-    bool m_ready = false, m_active = false, m_busy = false, m_collecting = false, m_canCollect = false, m_dirty = false, m_frameDirty = false; ///< begin erfolgreich. Dialog sichtbar. Auftrag läuft. Auftrag ist Collect. Sammeln möglich. Liste neu zeichnen. Rahmen neu zeichnen
+    bool m_ready = false, m_active = false, m_busy = false, m_collecting = false, m_canCollect = false, m_dirty = false; ///< begin erfolgreich. Dialog sichtbar. Auftrag läuft. Auftrag ist Collect. Sammeln möglich. Liste neu zeichnen
     LangIndex m_language = LangIndex::DE;            ///< Sprache der Anzeige
     SdPlayerKey m_message = SdPlayerKey::SelectPrompt; ///< Statustext unter der Liste
     char m_path[256] = "/";                          ///< Geöffneter Ordner
@@ -175,6 +177,11 @@ private:
     uint32_t m_lastTouchTime = 0, m_lastUpdateTime = 0; ///< Zeiten in ms: letzte Positionsänderung, letzter update-Schritt
     /** @brief Aktualisiert Scrollträgheit und Rückfederung anhand der vergangenen Millisekunden. */
     void updateScrollPhysics();
+    /** @brief Entfernt die Markierung, etwa beim Wechsel des Ordners. */
+    void clearCursor();
+    /** @brief Verschiebt den Ausschnitt, bis die markierte Zeile ganz zu sehen ist, und hält dabei die Scrollträgheit an. */
+    void revealCursor();
+    int m_cursor = -1;                               ///< Mit moveCursor() markierte Zeile, die Zeile „eine Ebene höher“ zählt mit, -1 ohne
     Hit m_hit = Hit::None;                           ///< Bedienelement des laufenden Kontakts
     bool m_dragged = false, m_cancelled = false;     ///< Wischschwelle überschritten, Kontakt verworfen
 };

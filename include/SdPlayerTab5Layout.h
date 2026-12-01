@@ -5,7 +5,7 @@
 /**
  * @brief Native 1280x720-Geometrie des SD-Players und seines Dateidialogs ohne Skalierung.
  *
- * Regel wie beim Radio (RadioTab5Layout.h): Größen, Höhen und Schriften 1,5-fach, halbe Pixel aufgerundet. Der untere Bereich mit Drehknopf, Reglern, Visualizer, Uhren und Tasten liegt exakt wie beim Radio (RadioTab5Layout). Oben behalten Kassette und Cover 1,5-fach ihre Lage am linken Rand. Die zusätzliche Breite der nativen Fläche nimmt die Playlist auf.
+ * Regel wie beim Radio (RadioTab5Layout.h): Größen, Höhen und Schriften 1,5-fach, halbe Pixel aufgerundet. Der untere Bereich mit Drehknopf, Reglern, Visualizer, Uhren und Buttons liegt exakt wie beim Radio (RadioTab5Layout). Oben behalten Kassette und Cover 1,5-fach ihre Lage am linken Rand. Die zusätzliche Breite der nativen Fläche nimmt die Playlist auf.
  */
 namespace SdPlayerTab5Layout
 {
@@ -25,7 +25,7 @@ namespace SdPlayerTab5Layout
         constexpr int GAP_W = 15;                                ///< Schwarze Lücke vor der Playlist, Original 10
     }
 
-    /** @brief Kassette mit Fortschritt und Transporttasten darunter. */
+    /** @brief Kassette mit Fortschritt und Transportbuttons darunter. */
     namespace Cassette
     {
         constexpr int X = 16;   ///< Original 10. Rand 1,6-fach wie die Senderskala des Radios
@@ -41,7 +41,7 @@ namespace SdPlayerTab5Layout
     {
         constexpr int X = Cassette::X;   ///< Original 10
         constexpr int Y = 317;           ///< Original 211
-        constexpr int W = Cassette::W;   ///< Original 285, bündig mit Kassette und Tastenreihe
+        constexpr int W = Cassette::W;   ///< Original 285, bündig mit Kassette und Buttonreihe
         constexpr int H = 36;            ///< Original 24
         constexpr int TOUCH_Y = 305;     ///< Trefferfläche, Original 203
         constexpr int TOUCH_H = 60;      ///< Original 40
@@ -53,7 +53,7 @@ namespace SdPlayerTab5Layout
         constexpr int END_X = 228;       ///< Linke Kante der Gesamtzeit, Original 152
     }
 
-    /** @brief Fünf Transporttasten unter der Kassette. */
+    /** @brief Fünf Transportbuttons unter der Kassette. */
     namespace Transport
     {
         constexpr int Y = 375;           ///< Original 250
@@ -120,7 +120,7 @@ namespace SdPlayerTab5Layout
         constexpr int EMPTY_HINT_MARGIN = 15;                            ///< Original 10
     }
 
-    /** @brief Trefferfläche für Wisch- und Haltegesten auf dem Visualizer, ohne Uhren- und Tastenzeile. */
+    /** @brief Trefferfläche für Wisch- und Haltegesten auf dem Visualizer, ohne Uhren- und Buttonzeile. */
     namespace Visualizer
     {
         constexpr int TOUCH_H = 107; ///< Original 71
@@ -134,7 +134,7 @@ namespace SdPlayerTab5Layout
         constexpr int LINE = RL::Footer::LINE;     ///< Original 1
     }
 
-    /** @brief Vier Symboltasten rechts unten im Raster der Radiotasten X1 bis X4, alle so breit wie das Haus. */
+    /** @brief Vier Symbolbuttons rechts unten im Raster der Radiobuttons X1 bis X4, alle so breit wie das Haus. */
     namespace Buttons
     {
         constexpr int Y = RL::Buttons::Y;         ///< Original 435

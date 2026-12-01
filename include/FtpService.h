@@ -66,6 +66,7 @@ public:
     }
 
 private:
+    /** @brief Puffer und Sitzung des FTP-Dienstes, einmal im PSRAM angelegt. */
     struct Memory;
 
     AppServices *m_services = nullptr;              ///< Dienstworker

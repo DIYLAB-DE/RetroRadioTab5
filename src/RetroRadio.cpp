@@ -486,8 +486,8 @@ void RetroRadio::drawKnob(uint8_t vol)
     const uint16_t colorTextVal = farbe(Rolle::GemTextGedaempft);
 
     {
-        // Während des Drehens führt der Touchwinkel die Markerposition. Sonst folgt sie der Lautstärke, eine Lage zwischen zwei Stufen derselben Lautstärke bleibt nach dem Loslassen stehen.
-        if (m_pressed != 7 && static_cast<int>(m_totalDegrees / 36) != vol)
+        // Während des Drehens führt der Touchwinkel die Markerposition, nach einer Änderung ohne Finger führt sie m_knobGlide. Sonst folgt sie der Lautstärke, eine Lage zwischen zwei Stufen derselben Lautstärke bleibt nach dem Loslassen stehen.
+        if (m_pressed != 7 && !m_knobGlide.active() && static_cast<int>(m_totalDegrees / 36) != vol)
             m_totalDegrees = vol * 36.0f;
 
         // Das Label liegt in der Szene und wird bei jedem Neuzeichnen erneuert, damit ein Sprachwechsel greift
@@ -864,7 +864,7 @@ bool RetroRadio::begin(lgfx::LGFX_Device &display, StationManager &stations, Vis
     if (!m_panelScale)
         LOG_ERROR("Panelkopie der Skala nicht verfügbar, die Nadel zeichnet über die Szene");
     const int positions[] = {NL::Buttons::X0, NL::Buttons::X1, NL::Buttons::X2, NL::Buttons::X3, NL::Buttons::X4};
-    // Tastensymbole vektoriell in 48 Pixel (Original 32). Ihre Farben stehen als Hexzahl im Etikett, initButton kopiert die Etiketten
+    // Symbole der Buttons vektoriell in 48 Pixel (Original 32). Ihre Farben stehen als Hexzahl im Etikett, initButton kopiert die Etiketten
     char star[24], back[24], forward[24], reset[24], home[24];
     snprintf(star, sizeof(star), "^STAR:48:%04X^", farbe(Rolle::RadStern));
     snprintf(back, sizeof(back), "^BCKW:48:%04X^", farbe(Rolle::GemAkzent));
@@ -872,7 +872,7 @@ bool RetroRadio::begin(lgfx::LGFX_Device &display, StationManager &stations, Vis
     snprintf(reset, sizeof(reset), "^RESET:48:%04X^", farbe(Rolle::GemAkzent));
     snprintf(home, sizeof(home), "^HOME:48:%04X^", farbe(Rolle::GemHausSymbol));
     const char *labels[] = {star, back, forward, reset, home};
-    // Bei Symboltasten färbt die Textfarbe nur den Rahmen der gedrückten Taste
+    // Bei Symbol-Buttons färbt die Textfarbe nur den Rahmen des gedrückten Buttons
     const uint16_t outline = farbe(Rolle::GemRahmen), fill = farbe(Rolle::GemTastenFlaeche), text = farbe(Rolle::GemTextGedaempft);
     for (int i = 0; i < 5; ++i)
     {
@@ -946,6 +946,11 @@ void RetroRadio::setState(const State &state)
         invalidate();
     }
     m_metadataDirty = m_metadataDirty || strcmp(next.title, m_state.title) || strcmp(next.stationName, m_state.stationName) || next.bitRate != m_state.bitRate || next.codec != m_state.codec || next.streamState != m_state.streamState || next.requestFailed != m_state.requestFailed;
+    // Eine Lautstärke, die sich ohne Finger um wenige Stufen ändert, erreicht die Markierung gleitend statt im Sprung. Stumm und der erste Zustand stellen sie sofort.
+    if (next.muted != m_state.muted)
+        m_knobGlide.stop();
+    else
+        m_knobGlide.change(m_state.volume, next.volume, m_haveState && m_pressed != 7 && !next.muted);
     m_knobDirty = m_knobDirty || next.volume != m_state.volume || next.muted != m_state.muted;
     m_tracksDirty = m_tracksDirty || next.balance != m_state.balance || memcmp(next.tone, m_state.tone, sizeof(next.tone));
     m_state = next;
@@ -985,6 +990,7 @@ bool RetroRadio::show()
 
 void RetroRadio::invalidate()
 {
+    m_knobGlide.stop();
     m_dirty = m_scaleDirty = m_metadataDirty = m_toolbarDirty = m_knobDirty = m_tracksDirty = true;
     m_oldNeedle = -1;
     m_eyeLevel = -1;
@@ -995,7 +1001,7 @@ void RetroRadio::invalidate()
 
 void RetroRadio::drawButtons()
 {
-    // AA-Ränder benötigen bei jedem Zustand denselben schwarzen Untergrund.
+    // AA-Ränder benötigen bei jedem Zustand denselben Untergrund.
     m_scene.fillRect(NL::Buttons::X0, NL::Buttons::Y, NL::WIDTH - NL::Buttons::X0, NL::Buttons::H, farbe(Rolle::GemGrund));
     for (int i = 0; i < 5; ++i)
         m_buttons[i].drawButton(m_pressed == i);
@@ -1040,7 +1046,7 @@ void RetroRadio::drawScene()
 
 void RetroRadio::drawNeedle()
 {
-    // Lage in Teilschritten von 1/NEEDLE_SUBSTEPS px. Zwischen zwei Pixeln mischen die beiden Randspalten Rot und Skalenhintergrund nach dem Bruchteil, sodass der Schwerpunkt der Nadel in feinen Stufen wandert. Auf ganze Pixel gerundet sprangen die Schritte in den Rampen zwischen 1 und 3 px je Bild. Im Stand liegt die Nadel auf einem ganzen Pixel und ist der volle Balken des Originals.
+    // Lage in Teilschritten von 1/NEEDLE_SUBSTEPS px. Zwischen zwei Pixeln mischen die beiden Randspalten Rot und Skalenhintergrund nach dem Bruchteil, sodass der Schwerpunkt der Nadel in feinen Stufen wandert. Auf ganze Pixel gerundet springen die Schritte in den Rampen zwischen 1 und 3 px je Bild. Im Stand liegt die Nadel auf einem ganzen Pixel und ist der volle Balken des Originals.
     const int sub = constrain(static_cast<int>(lroundf(m_needleX * NL::Scale::NEEDLE_SUBSTEPS)), 0, NL::Scale::NEEDLE_MAX_X * NL::Scale::NEEDLE_SUBSTEPS);
     if (m_oldNeedle >= 0 && sub == m_oldNeedleSub)
     {
@@ -1055,7 +1061,7 @@ void RetroRadio::drawNeedle()
     uint16_t *framebuffer = !m_bulk && width <= NL::Scale::NEEDLE_STAGING_W && m_panelRotation >= 0 && m_panelRotation == m_display->getRotation() ? Tab5Render::framebuffer(*m_display) : nullptr;
     if (framebuffer)
     {
-        // Panelweg: Jede Querformatspalte des Streifens ist im Framebuffer eine zusammenhängende Zeile, und jede Zeile wird genau einmal mit ihrem Endwert geschrieben (Hintergrund aus der Panelkopie, Rot oder gemischter Rand). Jeder Speicherzugriff bleibt sequenziell, und das Panel kann keine Zeile ohne Nadel lesen. Über die Querformatszene lag jede der 450 Zeilen einer Spalte in einer eigenen Cachezeile im PSRAM (6 bis 8 ms je Schritt). Die Szene bleibt während der Fahrt unberührt.
+        // Panelweg: Jede Querformatspalte des Streifens ist im Framebuffer eine zusammenhängende Zeile, und jede Zeile wird genau einmal mit ihrem Endwert geschrieben (Hintergrund aus der Panelkopie, Rot oder gemischter Rand). Jeder Speicherzugriff bleibt sequenziell, und das Panel kann keine Zeile ohne Nadel lesen. Über die Querformatszene läge jede der 450 Zeilen einer Spalte in einer eigenen Cachezeile im PSRAM (6 bis 8 ms je Schritt). Die Szene bleibt während der Fahrt unberührt.
         const bool flipped = m_panelRotation == 1;
         const int firstColumn = flipped ? Tab5Render::PanelWidth - NL::Scale::Y - NL::Scale::HEIGHT : NL::Scale::Y;
         const uint16_t red = farbe(Rolle::RadNadel);
@@ -1106,7 +1112,7 @@ void RetroRadio::drawNeedle()
 
 void RetroRadio::restoreSceneStrip(int at)
 {
-    // Zeilenweise Blockkopie aus der Skalenkopie, beide Puffer sind gleich breit und gleich kodiert. Einzelne pushImage-Aufrufe je Zeile kosteten rund 5 ms je Schritt.
+    // Zeilenweise Blockkopie aus der Skalenkopie, beide Puffer sind gleich breit und gleich kodiert. Einzelne pushImage-Aufrufe je Zeile kosten rund 5 ms je Schritt.
     const auto *source = static_cast<const uint16_t *>(m_scale.getBuffer());
     auto *target = static_cast<uint16_t *>(m_scene.getBuffer());
     for (int y = 0; y < NL::Scale::HEIGHT; ++y)
@@ -1319,9 +1325,7 @@ void RetroRadio::update(uint32_t now, AudioManager &audio)
         m_startOnShow = false;
         m_pending = selectStation(m_target, now);
     }
-    // Abgerissenen oder abgewiesenen Stream ohne Zutun wieder aufnehmen (audio-lite tat das im Original selbst): über
-    // denselben Weg wie eine Senderwahl (stumm, Codec herunterfahren, Start, Freigabe nach frischem PCM). Abstand 2, 4, 8,
-    // 16 und dann 30 s, ein laufender Stream mit Bitrate setzt ihn zurück.
+    // Abgerissenen oder abgewiesenen Stream ohne Zutun wieder aufnehmen (im Original übernimmt das audio-lite selbst): über denselben Weg wie eine Senderwahl (stumm, Codec herunterfahren, Start, Freigabe nach frischem PCM). Abstand 2, 4, 8, 16 und dann 30 s, ein laufender Stream mit Bitrate setzt ihn zurück.
     if (m_state.streamState == AudioManager::State::Streaming && m_state.bitRate)
         m_retryDelay = 0;
     const bool failed = m_haveState && m_target >= 0 && !m_tuning && !m_allowStart && m_pending.action == Action::None && (m_state.streamState == AudioManager::State::Error || (m_state.acknowledgedRequestId == m_requestId && m_state.requestFailed));
@@ -1366,6 +1370,10 @@ void RetroRadio::update(uint32_t now, AudioManager &audio)
         m_scaleDirty = false;
     }
     drawNeedle();
+    if (m_pressed == 7)
+        m_knobGlide.stop();
+    else if (m_knobGlide.advance(m_totalDegrees, m_state.muted ? 0 : m_state.volume, now))
+        m_knobDirty = true;
     if (m_knobDirty || m_tracksDirty)
         drawControls();
     if (m_toolbarDirty)
@@ -1379,8 +1387,7 @@ void RetroRadio::update(uint32_t now, AudioManager &audio)
         const char *title = m_state.title;
         if (m_state.requestFailed || m_state.streamState == AudioManager::State::Error)
             title = text(RetroRadioKey::RADIO_ERROR);
-        // Nur bei geändertem Text zeichnen und erst das fertige Bild übertragen. Sonst ginge bei jeder Zustandsänderung,
-        // etwa während der Zeigerfahrt, zuerst die leere Zeile und dann der Text ans Display, und die Zeile blinkte.
+        // Nur bei geändertem Text zeichnen und erst das fertige Bild übertragen. Sonst ginge bei jeder Zustandsänderung, etwa während der Zeigerfahrt, zuerst die leere Zeile und dann der Text ans Display, und die Zeile blinkte.
         if (!m_footerShown || strcmp(m_footerStation, m_state.stationName) || strcmp(m_footerTitle, title) || strcmp(m_footerRate, rate))
         {
             stringutils::safeCopy(m_footerStation, m_state.stationName);
@@ -1412,7 +1419,7 @@ void RetroRadio::update(uint32_t now, AudioManager &audio)
         }
         m_metadataDirty = false;
     }
-    // Das Auge kommt nach Knopf, Reglern, Tasten und Infozeile, die ungeprüft zeichnen, damit es während der Fahrt nur die danach übrige Zeit des Displaybildes nutzt. Sonst verpasst die Nadel mit Augenschritten vor einem Knopfbild (rund 10 ms) ein Displaybild.
+    // Das Auge kommt nach Knopf, Reglern, Buttons und Infozeile, die ungeprüft zeichnen, damit es während der Fahrt nur die danach übrige Zeit des Displaybildes nutzt. Sonst verpasst die Nadel mit Augenschritten vor einem Knopfbild (rund 10 ms) ein Displaybild.
     drawEye();
     // Während der Fahrt zeigt der Visualizer Ruhe wie ein Radio zwischen zwei Sendern und wertet den Ton des alten Senders nicht mehr aus. Beginnt die Fahrt aus dem Stand, zeichnet das nächste Bild die Ruhestellung, solange die Nadel noch steht. Danach bekommen Visualizer und Uhr nur die Restzeit des Displaybildes, gemessen an ihrer bisher längsten Dauer, weil ein Visualizerbild von bis zu 19 ms sonst jedes zweite Bild der Nadel verschluckte.
     if (!m_tuning)
@@ -1460,6 +1467,53 @@ int RetroRadio::hitButton(int x, int y) const
         if (m_buttons[i].contains(x, y))
             return i;
     return -1;
+}
+
+void RetroRadio::togglePresets(uint32_t now)
+{
+    if (!m_ready)
+        return;
+    if (m_presets.isActive())
+        closePresets();
+    // Ein aufliegender Finger behält seine Geste, der Dialog darf sich nicht unter ihn schieben.
+    else if (!modal() && !m_touchActive)
+        openDialog(0, now);
+}
+
+void RetroRadio::closePresets()
+{
+    if (!m_presets.isActive())
+        return;
+    m_presets.cancel();
+    invalidate();
+}
+
+void RetroRadio::moveCursor(int steps)
+{
+    if (!m_presets.isActive())
+        return;
+    m_presets.moveCursor(steps);
+    presentRect(NL::Dialog::PRESETS_X, NL::Dialog::PRESETS_Y, NL::Dialog::PRESETS_W, NL::Dialog::PRESETS_H);
+}
+
+void RetroRadio::confirmCursor()
+{
+    m_presets.confirmCursor();
+}
+
+void RetroRadio::openSleepTimer(uint32_t now)
+{
+    if (m_ready && !modal() && !m_touchActive)
+        openDialog(4, now);
+}
+
+void RetroRadio::chooseSleep(int choice)
+{
+    constexpr int SleepHomeOption = 5; // Position des Hauses hinter den fünf Zeiten in openDialog()
+    if (choice < 0)
+        m_sleep.chooseCancel();
+    else
+        m_sleep.chooseOption(choice ? choice - 1 : SleepHomeOption);
 }
 
 void RetroRadio::openDialog(int button, uint32_t now)
@@ -1738,7 +1792,7 @@ void RetroRadio::advanceNeedle(uint32_t now)
     const bool drawing = m_motionDrawing && !modal() && !m_dirty;
     if (drawing && m_motion.endUs)
         m_motion.maxRestUs = std::max(m_motion.maxRestUs, static_cast<uint32_t>(micros() - m_motion.endUs));
-    // Sichtbare Fahrt im Takt des Displays: Nach der Fertigmeldung eines Bildes liegt der Schritt im Framebuffer, bevor das Panel die Nadelzeilen des nächsten Bildes liest, und die Uhr der Fahrt ist der Zeitpunkt dieser Meldung. So trägt jedes Bild genau einen gleich langen Schritt. Frei laufend schwankte der Weg je Bild mit der Lage der Übertragung zum Lesestrahl.
+    // Sichtbare Fahrt im Takt des Displays: Nach der Fertigmeldung eines Bildes liegt der Schritt im Framebuffer, bevor das Panel die Nadelzeilen des nächsten Bildes liest, und die Uhr der Fahrt ist der Zeitpunkt dieser Meldung. So trägt jedes Bild genau einen gleich langen Schritt. Frei laufend schwankt der Weg je Bild mit der Lage der Übertragung zum Lesestrahl.
     if (drawing && Tab5Render::waitFrame(FrameWaitMs))
     {
         now = Tab5Render::lastFrameMs();
@@ -1753,8 +1807,7 @@ void RetroRadio::advanceNeedle(uint32_t now)
     const float dt = m_lastMotion ? std::min(MaxStepSeconds, (now - m_lastMotion) * .001f) : 0;
     m_lastMotion = now;
     m_motion.maxDtMs = std::max(m_motion.maxDtMs, static_cast<uint32_t>(dt * 1000 + .5f));
-    // Fahrt mit begrenzter Höchstgeschwindigkeit, weich angefahren und so gebremst, dass die Nadel genau am Ziel
-    // steht. Position und Geschwindigkeit bleiben bei einem neuen Ziel stetig.
+    // Fahrt mit begrenzter Höchstgeschwindigkeit, weich angefahren und so gebremst, dass die Nadel genau am Ziel steht. Position und Geschwindigkeit bleiben bei einem neuen Ziel stetig.
     const int steps = std::max(1, static_cast<int>(ceilf(dt / .004f)));
     const float step = dt / steps;
     bool reached = false;

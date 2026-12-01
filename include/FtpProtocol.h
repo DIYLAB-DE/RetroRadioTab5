@@ -20,7 +20,7 @@ namespace FtpProtocol
     constexpr size_t MaxLine = 512;                    ///< Längste angenommene Befehlszeile ohne CRLF in Byte
     constexpr size_t MaxPath = 255;                    ///< Längster Kartenpfad in Byte wie im Webportal (WebValidation::path)
     constexpr uint32_t LoginTimeoutMs = 30000;         ///< Frist von der Verbindung bis zur Anmeldung
-    constexpr uint32_t IdleTimeoutMs = 300000;         ///< Trennung nach so langer Zeit ohne Befehl
+    constexpr uint32_t IdleTimeoutMs = 300000;         ///< Trennung nach so langer Zeit ohne Befehl und ohne Übertragung
     constexpr uint32_t DataConnectTimeoutMs = 15000;   ///< Wartezeit auf die Datenverbindung nach PASV/EPSV und dem Übertragungsbefehl
     constexpr uint32_t DataStallTimeoutMs = 30000;     ///< Abbruch einer Übertragung ohne Fortschritt
     constexpr uint32_t LeaseWaitMs = 1500;             ///< So lange wiederholt eine Sitzung die Anforderung der Kartensperre, solange das Webportal sie hält

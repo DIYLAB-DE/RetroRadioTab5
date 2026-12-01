@@ -246,17 +246,19 @@ namespace SettingsTab5Layout
         constexpr int HINT3_Y = ROW3_Y + Appearance::HINT_DY;   ///< Hinweis darunter, endet wie auf der Anzeige-Seite auf der Inhaltskante
     }
 
-    /** @brief UKW (ohne Vorbild im Original): eine Senderzeile wie ein WLAN-Profil mit Schalter, darunter Frequenz und Leistung als Klangzeilen (Beschriftung, Minus, Wert, Plus) mit je einem Hinweis, unten das Modulatorfeld anstelle des Netzwerknamens. */
+    /** @brief UKW und AM (ohne Vorbild im Original) in zwei Hälften: je eine Senderzeile wie ein WLAN-Profil mit Schalter, darunter die Werte als Klangzeilen (Beschriftung, Minus, Wert, Plus). Oben der UKW-Sender mit Frequenz, Leistung und Modulatorzeile, mit Abstand darunter der AM-Sender mit Frequenz, am Ende ein Hinweis für beide. */
     namespace Ukw
     {
-        constexpr int ROW1_Y = Bluetooth::ACTION_Y;                     ///< Frequenzzeile, 90 unter dem Inhaltsanfang wie die Bluetooth-Tasten
-        constexpr int HINT1_Y = ROW1_Y + Sound::ROW_H + 9;              ///< 165: Hinweis zur Frequenz
-        constexpr int ROW2_Y = HINT1_Y + Appearance::HINT_H + 18;       ///< 215: Leistungszeile
-        constexpr int HINT2_Y = ROW2_Y + Sound::ROW_H + 9;              ///< 290: erster Hinweis zur Leistung
-        constexpr int HINT3_Y = HINT2_Y + Appearance::HINT_H;           ///< 322: zweiter Hinweis, endet vor dem Modulatorfeld (ab 380)
+        constexpr int ROW1_Y = Wifi::ROW_H + Wifi::ROW_GAP;                 ///< 81: Frequenzzeile des UKW-Senders, Abstand zur Senderzeile wie zwischen zwei WLAN-Profilen
+        constexpr int ROW2_Y = ROW1_Y + Sound::ROW_H + Sound::ROW_GAP;      ///< 155: Leistungszeile, Abstand wie zwischen zwei Klangzeilen
+        constexpr int HINT1_Y = ROW2_Y + Sound::ROW_H + 6;                  ///< 227: Modulatorzeile mit Chip, RDS und Rate
+        constexpr int AM_Y = HINT1_Y + Appearance::HINT_H + 26;             ///< 285: Senderzeile des AM-Senders, der Abstand zur Modulatorzeile trennt die beiden Hälften
+        constexpr int AM_ROW_Y = AM_Y + Wifi::ROW_H + Wifi::ROW_GAP;        ///< 366: Frequenzzeile des AM-Senders
+        constexpr int HINT2_Y = Content::H - Appearance::HINT_H;            ///< 444: Hinweis für beide Sender, endet auf der Inhaltskante
+        static_assert(AM_ROW_Y + Sound::ROW_H + 12 <= HINT2_Y, "Der Hinweis steht unter der Frequenzzeile des AM-Senders");
     }
 
-    /** @brief Info: zwei Spalten mit Kopf, Zeilen und I2C-Zeile. */
+    /** @brief Info: zwei Spalten mit Kopf und Zeilen, darunter die zwei I2C-Zeilen. */
     namespace Info
     {
         constexpr int COL_GAP = 21;        ///< Original 14
@@ -264,15 +266,18 @@ namespace SettingsTab5Layout
         constexpr int HDR_H = 39;          ///< Original 26
         constexpr int HDR_PAD_X = 15;      ///< Original 10
         constexpr int ROWS_GAP = 6;        ///< Erste Zeile unter dem Kopf, Original 4
-        constexpr int ROW_H = 38;          ///< Original 28 (1,5-fach wären 42), für zehn Zeilen links (mit FTP) über dem I2C-Streifen 38
+        constexpr int ROW_H = 35;          ///< Original 28 (1,5-fach wären 42), für zehn Zeilen rechts (mit Akku) über den zwei I2C-Zeilen 35
+        constexpr int ROWS_MAX = 10;       ///< Längste Spalte: System mit der Zeile Akku
         constexpr int ROW_PAD_X = 12;      ///< Original 8
+        constexpr int I2C_LINES = 2;       ///< Interner Bus und darunter Port A, Original eine Zeile für alles
         constexpr int I2C_LABEL_GAP = 15;  ///< Original 10
         constexpr int I2C_BOTTOM_GAP = 15; ///< Original 10
-        constexpr int I2C_BADGE_Y = 2;     ///< Original 1
+        constexpr int I2C_BADGE_Y = -2;    ///< Badge mittig zur ersten I2C-Zeile, Original 1
         constexpr int SIGNAL_W = 120;      ///< Original 80
         constexpr int SIGNAL_H = 12;       ///< Original 8
         constexpr int SIGNAL_R = 3;        ///< Original 2
         constexpr int SIGNAL_GAP = 9;      ///< Text vor dem Balken, Original 6
+        static_assert(HDR_H + ROWS_GAP + ROWS_MAX * ROW_H < Content::H - I2C_LINES * ROW_H, "Die längste Spalte endet über den I2C-Zeilen");
     }
 
     /** @brief Fußzeile mit Speichern, Textknöpfen, Klangfeld, Uhr und Haus-Taste. */
@@ -368,7 +373,7 @@ namespace SettingsTab5Layout
         constexpr int WIDE_Y = 195;  ///< Original 130
     }
 
-    /** @brief Fortschrittsdialog des WLAN-Tests, mittig. */
+    /** @brief Fortschrittsdialog des WLAN-Tests und des Bluetooth-Verbindungsversuchs, mittig. */
     namespace Progress
     {
         constexpr int W = 600;          ///< Original 400

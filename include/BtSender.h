@@ -7,7 +7,7 @@
 #include <freertos/queue.h>
 #include <freertos/task.h>
 
-/** @brief Anbindung des externen Bluetooth-Senders (Pico) am M5-Bus: Steuerprotokoll über UART1 an G6/G7, Tonweg und Leitungstest. Für den Ton legt der Task BCLK, WS und Daten von I2S0 über die GPIO-Matrix zusätzlich an G16, G17, G18, wie ein Y-Kabel ohne zweite I2S-Einheit, solange der Pico versorgt ist (BtProtocol::routeAudio). Der Pico gibt den Ton an seinen optischen Ausgang und bei verbundenem Kopfhörer per Bluetooth (BtProtocol::headphoneOutput), sein UKW-Modulator hört an denselben Leitungen mit und bekommt Schalter, Frequenz, Leistung und RDS-Texte über BtProtocol::UkwSync. Ein eigener Task mit Stack im PSRAM bedient alles nacheinander. UI- und USB-Befehle stoßen nur an und lesen den Stand ohne Warten. Die UART ist nur offen, solange der Pico nachweislich versorgt ist (Ruhepegel G7 High, G6 Low, BtProtocol::judgeIdle) und HALLO beantwortet. Sonst sind alle fünf Leitungen Eingänge mit Pull-down. Verdrahtung und Flashregel in docs/Bluetooth-Sender.md. */
+/** @brief Anbindung des externen Bluetooth-Senders (Pico) am M5-Bus: Steuerprotokoll über UART1 an G6/G7, Tonweg und Leitungstest. Für den Ton legt der Task BCLK, WS und Daten von I2S0 über die GPIO-Matrix zusätzlich an G16, G17, G18, wie ein Y-Kabel ohne zweite I2S-Einheit, solange der Pico versorgt ist (BtProtocol::routeAudio). Mit ihnen kommt der Mastertakt mit 256 fs an G19, für einen DAC auf einer Adapterplatine. Der Pico gibt den Ton an seinen optischen Ausgang und bei verbundenem Kopfhörer per Bluetooth (BtProtocol::headphoneOutput), sein UKW-Modulator hört an denselben Leitungen mit und bekommt Schalter, Frequenz, Leistung und RDS-Texte über BtProtocol::UkwSync. Ein eigener Task mit Stack im PSRAM bedient alles nacheinander. UI- und USB-Befehle stoßen nur an und lesen den Stand ohne Warten. Die UART ist nur offen, solange der Pico nachweislich versorgt ist (Ruhepegel G7 High, G6 Low, BtProtocol::judgeIdle) und HALLO beantwortet. Sonst sind alle sechs Leitungen Eingänge mit Pull-down. Verdrahtung und Flashregel in docs/Bluetooth-Sender.md. */
 class BtSender : private BtProtocol::TestPort
 {
 public:
@@ -50,9 +50,9 @@ public:
         uint32_t version = 0;                    ///< Zählt jede Änderung des Stands
     };
 
-    /** @brief Stellt die fünf Leitungen als Eingänge mit Pull-down ein, bevor irgendein Treiber läuft. Ein Software-Neustart (ESP.restart, Absturz, Wachhund) lässt beim ESP32-P4 die GPIO-Matrix stehen: G6 treibt dann weiter UART1-TX und G16 bis G18 die I2S0-Signale, G6 speist den stromlosen Pico über dessen Schutzdiode, und begin() hielte die Leitungen für fremd belegt. Als erste Anweisung des Setups aufrufen. Danach kann nur noch ein anderer Teil der Firmware die Leitungen belegen. Ohne Log, weil der Logger noch nicht läuft. @return Bitmaske über BtProtocol::IdlePins der Leitungen, die noch trieben, 0 nach einem Kaltstart. */
+    /** @brief Stellt die sechs Leitungen als Eingänge mit Pull-down ein, bevor irgendein Treiber läuft. Ein Software-Neustart (ESP.restart, Absturz, Wachhund) lässt beim ESP32-P4 die GPIO-Matrix stehen: G6 treibt dann weiter UART1-TX und G16 bis G19 die I2S0-Signale, G6 speist den stromlosen Pico über dessen Schutzdiode, und begin() hielte die Leitungen für fremd belegt. Als erste Anweisung des Setups aufrufen. Danach kann nur noch ein anderer Teil der Firmware die Leitungen belegen. Ohne Log, weil der Logger noch nicht läuft. @return Bitmaske über BtProtocol::OwnedPins der Leitungen, die noch trieben, 0 nach einem Kaltstart. */
     static uint8_t releaseAfterReset();
-    /** @brief Prüft, dass UART1 und die fünf Leitungen frei sind (kein Arduino-Treiber, kein Ausgang, kein Peripheriesignal), stellt die Leitungen als Eingänge mit Pull-down ein und legt Befehlsqueue und Task an. Einmal im Setup nach den übrigen Diensten aufrufen. @return false, wenn etwas belegt ist (Logzeile „BT LEITUNG belegt“, die Leitungen bleiben dann unverändert), eine Leitung danach nicht als Eingang mit Pull-down dasteht (Logzeile „BT LEITUNG kein Eingang“) oder Queue bzw. Task fehlen. */
+    /** @brief Prüft, dass UART1 und die sechs Leitungen frei sind (kein Arduino-Treiber, kein Ausgang, kein Peripheriesignal), stellt die Leitungen als Eingänge mit Pull-down ein und legt Befehlsqueue und Task an. Einmal im Setup nach den übrigen Diensten aufrufen. @return false, wenn etwas belegt ist (Logzeile „BT LEITUNG belegt“, die Leitungen bleiben dann unverändert), eine Leitung danach nicht als Eingang mit Pull-down dasteht (Logzeile „BT LEITUNG kein Eingang“) oder Queue bzw. Task fehlen. */
     bool begin();
     /** @brief Stößt den Leitungstest an. Aus dem UI-Task, ohne Warten. Der Task schließt dafür die UART und öffnet sie danach wieder. */
     Start startTest();
@@ -102,9 +102,9 @@ private:
     void serviceLink();
     /** @brief Legt I2S0 an G16, G17, G18 an oder nimmt es weg, wie BtProtocol::routeAudio es verlangt. Scheitert das Anlegen, folgt der nächste Versuch erst nach dem nächsten Verbindungswechsel. */
     void updateRoute();
-    /** @brief Legt die Ausgangssignale BCLK, WS und Daten von I2S0 über die GPIO-Matrix zusätzlich an G16, G17, G18, mit der schwächsten Treiberstufe. Nur, wenn die Codec-Pins G27, G29, G26 genau diese Signale tragen. Prüft danach jede Leitung. @return false ohne Änderung bzw. mit wieder freigegebenen Leitungen. */
+    /** @brief Legt die Ausgangssignale BCLK, WS und Daten von I2S0 über die GPIO-Matrix zusätzlich an G16, G17, G18, mit der schwächsten Treiberstufe. Nur, wenn die Codec-Pins G27, G29, G26 genau diese Signale tragen. Prüft danach jede Leitung. Legt dazu den Mastertakt des Codec-Pins G30 an G19 und loggt Pegelproben davon. Scheitert nur der Mastertakt, bleibt G19 Eingang und der Tonweg gilt trotzdem als angelegt. @return false ohne Änderung bzw. mit wieder freigegebenen Leitungen. */
     bool routeI2s();
-    /** @brief Stellt G16, G17, G18 wieder als Eingänge mit Pull-down ein und löscht den Lautstärkewunsch. @param reason Grund für die Logzeile. */
+    /** @brief Stellt G16 bis G19 wieder als Eingänge mit Pull-down ein und löscht den Lautstärkewunsch. @param reason Grund für die Logzeile. */
     void unrouteI2s(const char *reason);
     /** @brief Sendet die fälligen Zeilen aus BtProtocol::OutputSync. */
     void syncOutput();
@@ -118,7 +118,7 @@ private:
     void handleLine(const char *line);
     /** @brief Gibt UART und Leitungen frei (release()), verwirft offene Befehle und setzt den Stand auf „kein Pico“. @param reason Grund für die Logzeile. */
     void closeLink(const char *reason);
-    /** @brief Prüft, dass UART1 frei ist und die fünf Leitungen noch Eingänge mit Pull-down ohne Ausgang sind. Loggt jede abweichende Leitung mit prefix, bei nullptr ohne Log. */
+    /** @brief Prüft, dass UART1 frei ist und die sechs Leitungen noch Eingänge mit Pull-down ohne Ausgang sind. Loggt jede abweichende Leitung mit prefix, bei nullptr ohne Log. */
     bool linesResting(const char *prefix);
     /** @brief Prüft die Leitungen, führt BtProtocol::runLineTest aus, gibt UART und Leitungen frei und loggt Befunde und Zusammenfassung. Nur im Task bei geschlossener UART. */
     void runTest();
@@ -130,7 +130,7 @@ private:
     bool exchange(const char *command, const char *expected, char (&reply)[BtProtocol::MaxLine + 1]) override;
     /** @brief Schaltet pin mit der schwächsten Treiberstufe im Abstand von mindestens 1 ms um. */
     void toggle(uint8_t pin, uint16_t edges) override;
-    /** @brief Nimmt den Tonweg samt Lautstärkewunsch weg, löscht den UART-Treiber, falls offen, und stellt alle fünf Leitungen wieder als Eingänge mit Pull-down ein. */
+    /** @brief Nimmt den Tonweg samt Lautstärkewunsch weg, löscht den UART-Treiber, falls offen, und stellt alle sechs Leitungen wieder als Eingänge mit Pull-down ein. */
     void release();
 
     TaskHandle_t m_task = nullptr;                              ///< Task, nullptr ohne begin()

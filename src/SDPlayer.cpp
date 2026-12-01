@@ -25,6 +25,8 @@ namespace
     constexpr uint32_t HoldDelay = 600, SeekRepeat = 400, SeekStep = 10;
     constexpr uint32_t RepeatHold = 800; ///< Haltezeit von Play in ms, ab der die ganze Playlist wiederholt wird, Original 800
     constexpr uint32_t HomeHold = 800;   ///< Haltezeit des Hauses in ms, ab der statt des Hauptmenüs der Schlaftimer öffnet
+    constexpr int SleepHomeOption = 5;   ///< Position des Hauses hinter den fünf Zeiten des Schlaftimers in openDialog()
+    constexpr uint32_t CursorTimeout = 10000; ///< Zeit in ms, nach der die Markierung einer Bedieneinheit ohne Bewegung verschwindet, wie die Frist der Dialoge
     constexpr int KnobX = RL::Knob::X + RL::Knob::MID, KnobY = RL::Knob::Y + RL::Knob::MID; ///< Drehknopfmitte, Original (53,426)
 
     /** @brief Länge des Ordneranteils von path einschließlich des letzten Schrägstrichs, 0 ohne Schrägstrich. */
@@ -74,14 +76,13 @@ bool SdPlayer::show(LangIndex language)
 
 void SdPlayer::hide()
 {
+    clearCursor();
     m_visible = false;
     m_explorer.cancel();
     m_messageBox.close();
     m_sleep.cancel();
     m_scrollVelocity = 0;
     m_confirmClear = false;
-    m_messageBox.close();
-    m_sleep.cancel();
     m_visualizer->cancelTouch();
     m_hit = Hit::None;
     m_trackTouch.reset();
@@ -93,6 +94,7 @@ void SdPlayer::hide()
 
 void SdPlayer::invalidate()
 {
+    m_knobGlide.stop();
     m_fullDirty = true;
     m_dirty = All;
     if (m_visualizer)
@@ -136,6 +138,7 @@ void SdPlayer::setServices(const SdServiceStatus &status)
     m_serviceRevision = status.revision;
     if (changedMedium || status.media != SdServiceStatus::Media::Ready)
     {
+        clearCursor();
         m_explorer.cancel();
         m_messageBox.close();
         m_sleep.cancel();
@@ -195,7 +198,7 @@ bool SdPlayer::request(SdPlayerAction::Type type, uint32_t position, const Track
         m_pending = action.requestId;
         m_pendingType = type;
     }
-    // Lautstärke, Balance und Klang zeichnen Knopf bzw. Schieberegler erst mit dem bestätigten Wert aus setPlayback(). Beim Drehen kommt bis dahin je Durchlauf ein neuer Auftrag, und Kopfzeile samt Tastenleiste kosteten jedes Mal rund 55 ms.
+    // Lautstärke, Balance und Klang zeichnen Knopf bzw. Schieberegler erst mit dem bestätigten Wert aus setPlayback(). Beim Drehen kommt bis dahin je Durchlauf ein neuer Auftrag, und Kopfzeile samt Buttonleiste kosten jedes Mal rund 55 ms.
     if (clearedError || (type != SdPlayerAction::Type::Volume && type != SdPlayerAction::Type::Balance && type != SdPlayerAction::Type::Tone))
         m_dirty |= Header | Controls;
     return true;
@@ -228,7 +231,11 @@ bool SdPlayer::play(size_t index)
     m_coverReady = keepCover;
     m_playback.state = SdPlaybackStatus::State::Starting;
     m_coverMessage = m_services.cover ? SdPlayerKey::LoadingCover : SdPlayerKey::NoCover;
-    revealSelected();
+    // Solange die Markierung einer Bedieneinheit durch die Liste wandert, springt der Ausschnitt nicht zum neuen Titel.
+    if (m_cursor >= 0)
+        revealCursor();
+    else
+        revealSelected();
     return true;
 }
 
@@ -254,6 +261,7 @@ void SdPlayer::clear()
 {
     if (!stop())
         return;
+    clearCursor();
     m_count = m_selected = 0;
     m_scroll = 0;
     m_scrollVelocity = 0;
@@ -309,6 +317,8 @@ bool SdPlayer::addFiles(const SdFileEntry *entries, size_t count)
         } while (used);
         m_tracks[m_count++] = {id, entries[i], false, false};
     }
+    if (added)
+        clearCursor();
     m_localError = false;
     m_message = added ? SdPlayerKey::Added : SdPlayerKey::Duplicate;
     m_dirty |= List | Header | Metadata | Controls;
@@ -331,9 +341,15 @@ void SdPlayer::setPlayback(const SdPlaybackStatus &status)
 {
     if (m_haveAudio && static_cast<int32_t>(status.revision - m_audioRevision) <= 0)
         return;
+    const bool first = !m_haveAudio;
     m_haveAudio = true;
     m_audioRevision = status.revision;
-    // Knopf (rund 9 ms) und Schieberegler (rund 14 ms) nur einzeln neu zeichnen, die ganze Tastenleiste dazu verzögerte jede Lautstärkestufe
+    // Eine Lautstärke, die sich ohne Finger um wenige Stufen ändert, erreicht die Markierung gleitend statt im Sprung. Stumm und der erste Zustand stellen sie sofort.
+    if (status.muted != m_state.muted)
+        m_knobGlide.stop();
+    else
+        m_knobGlide.change(m_state.volume, status.volume, !first && m_visible && m_pressed != 7 && !status.muted);
+    // Knopf (rund 9 ms) und Schieberegler (rund 14 ms) nur einzeln neu zeichnen, die ganze Buttonleiste dazu verzögert jede Lautstärkestufe
     if (status.volume != m_state.volume || status.muted != m_state.muted)
         m_dirty |= Knob;
     if (status.balance != m_state.balance || memcmp(status.tone, m_state.tone, 3))
@@ -446,6 +462,123 @@ bool SdPlayer::setCover(const SdCoverFrame &cover)
     m_coverRevision = cover.revision;
     m_dirty |= Cover;
     return true;
+}
+
+void SdPlayer::press(Key key, uint32_t now)
+{
+    if (!m_visible || !m_ready)
+        return;
+    m_now = now;
+    if (key == Key::Folder)
+    {
+        if (m_explorer.active())
+        {
+            m_explorer.submitSelection();
+            if (!m_explorer.active())
+                invalidate();
+        }
+        else if (!modalActive())
+        {
+            clearCursor();
+            activate(Hit::Browse, -1);
+        }
+        return;
+    }
+    if (key == Key::FolderCancel)
+    {
+        if (m_explorer.active())
+        {
+            m_explorer.cancel();
+            invalidate();
+        }
+        return;
+    }
+    if (modalActive())
+        return;
+    using State = SdPlaybackStatus::State;
+    if (key == Key::Previous)
+        activate(Hit::Previous, -1);
+    else if (key == Key::Next)
+        activate(Hit::Next, -1);
+    else if (key == Key::Stop)
+        activate(Hit::Stop, -1);
+    else if (m_playback.state == State::Playing || m_playback.state == State::Paused)
+        activate(Hit::Pause, -1);
+    else if (m_count && !m_pending && m_playback.state != State::Starting)
+    {
+        // Wie ein kurzer Tipp auf Play ohne laufenden Titel: Start ohne Wiederholung, nach dem letzten Titel der Playlist von vorn.
+        if (m_playback.state == State::Ended && m_selected + 1 == m_count ? restartPlaylist() : play(m_selected))
+            m_repeat = RepeatMode::Off;
+    }
+}
+
+void SdPlayer::moveCursor(int steps)
+{
+    if (!m_visible || !m_ready || !steps)
+        return;
+    if (m_explorer.active())
+    {
+        m_explorer.moveCursor(steps);
+        return;
+    }
+    if (modalActive() || !m_count)
+        return;
+    const int last = static_cast<int>(m_count) - 1;
+    // Die Markierung beginnt beim gewählten Titel, der erste Schritt führt so zu dessen Nachbarn.
+    if (m_cursor < 0 || m_cursor > last)
+        m_cursor = static_cast<int>(m_selected);
+    m_cursor = std::clamp(m_cursor + steps, 0, last);
+    m_cursorTime = m_now;
+    revealCursor();
+}
+
+void SdPlayer::confirmCursor(bool held)
+{
+    if (!m_visible || !m_ready)
+        return;
+    if (m_explorer.active())
+        m_explorer.confirmCursor(held);
+    else if (!modalActive() && m_cursor >= 0 && m_cursor < static_cast<int>(m_count) && play(static_cast<size_t>(m_cursor)))
+        clearCursor();
+}
+
+void SdPlayer::openSleepTimer(uint32_t now)
+{
+    // Ein aufliegender Finger behält seine Geste, der Dialog darf sich nicht unter ihn schieben.
+    if (!m_visible || !m_ready || modalActive() || m_hit != Hit::None)
+        return;
+    m_now = now;
+    openDialog(Hit::Power);
+}
+
+void SdPlayer::chooseSleep(int choice)
+{
+    if (choice < 0)
+        m_sleep.chooseCancel();
+    else
+        m_sleep.chooseOption(choice ? choice - 1 : SleepHomeOption);
+}
+
+void SdPlayer::clearCursor()
+{
+    if (m_cursor < 0)
+        return;
+    m_cursor = -1;
+    m_dirty |= List;
+}
+
+void SdPlayer::revealCursor()
+{
+    if (m_cursor < 0 || m_cursor >= static_cast<int>(m_count))
+        return;
+    const int top = m_cursor * RowHeight;
+    if (top < m_scroll)
+        m_scroll = top;
+    else if (top + RowHeight > m_scroll + ListHeight)
+        m_scroll = top + RowHeight - ListHeight;
+    m_scrollVelocity = 0;
+    m_inertiaRemainder = 0;
+    m_dirty |= List;
 }
 
 void SdPlayer::revealSelected()
@@ -575,7 +708,10 @@ void SdPlayer::activate(Hit hit, int row)
         break;
     case Hit::Track:
         if (row >= 0)
+        {
+            clearCursor();
             play(row);
+        }
         break;
     case Hit::Play:
     {
@@ -662,7 +798,7 @@ bool SdPlayer::touch(const SdTouch &physical)
         m_dirty |= Controls | Progress;
         return true;
     }
-    // Hat Halten des Hauses den Schlaftimer geöffnet, bleibt der übrige Kontakt bis zum Loslassen ohne Wirkung, auch auf den Tasten des Dialogs.
+    // Hat Halten des Hauses den Schlaftimer geöffnet, bleibt der übrige Kontakt bis zum Loslassen ohne Wirkung, auch auf den Buttons des Dialogs.
     if (m_hit == Hit::Power && m_held)
     {
         if (e.phase == SdTouchPhase::Release)
@@ -739,7 +875,7 @@ bool SdPlayer::touch(const SdTouch &physical)
     };
     int row = -1;
     const auto hit = hitAt(e.x, e.y, row);
-    // Nur den berührten Teil neu zeichnen: Knopf, Schieberegler oder die Tastenleiste samt beiden (rund 37 ms). Playlist, Kassette, Fortschritt und Visualizer zeichnen sich selbst.
+    // Nur den berührten Teil neu zeichnen: Knopf, Schieberegler oder die Buttonleiste samt beiden (rund 37 ms). Playlist, Kassette, Fortschritt und Visualizer zeichnen sich selbst.
     const auto controlDirty = [](Hit h) -> uint16_t
     {
         if (h == Hit::Knob)
@@ -794,7 +930,7 @@ bool SdPlayer::touch(const SdTouch &physical)
                     request(SdPlayerAction::Type::Volume, 0, nullptr, v);
             }
         }
-        // Wie im Radio auch aus einer freien Stelle heraus, etwa dem Rand eines Knopfs am Bahnende. Playlist, Fortschritt, Drehknopf, Visualizer und Tasten behalten ihre Berührung.
+        // Wie im Radio auch aus einer freien Stelle heraus, etwa dem Rand eines Knopfs am Bahnende. Playlist, Fortschritt, Drehknopf, Visualizer und Buttons behalten ihre Berührung.
         if (m_hit == Hit::None || (m_hit >= Hit::Balance && m_hit <= Hit::High))
             trackRequest(trackTouch(true));
         if (m_hit == Hit::Progress)
@@ -997,6 +1133,12 @@ void SdPlayer::drawPlaylistRow(size_t i, int y)
     truncateWithEllipsis(&m_playlist, name, shown, sizeof(shown), ListWidth - left - SL::Playlist::NAME_MARGIN);
     m_playlist.setTextColor(fg, bg);
     m_playlist.drawString(shown, left, y + RowHeight / 2);
+    // Die Markierung der Bedieneinheit ist ein Rahmen in der Titelfarbe: Die Fläche der Zeile zeigt schon den gewählten Titel, und die Titelfarbe hebt sich von beiden Zeilenflächen ab.
+    if (m_cursor == static_cast<int>(i))
+    {
+        m_playlist.drawRect(1, y + 1, ListWidth - 2, RowHeight - 2, farbe(Rolle::GemTitel));
+        m_playlist.drawRect(2, y + 2, ListWidth - 4, RowHeight - 4, farbe(Rolle::GemTitel));
+    }
 }
 
 void SdPlayer::renderPlaylistStrip(int from, int to)
@@ -1239,6 +1381,10 @@ void SdPlayer::draw()
             m_details.drawString(second, D::TEXT_X, D::LINE2_Y);
         present(m_details, SL::Cover::X, SL::Cover::DETAILS_Y);
     }
+    if (m_pressed == 7)
+        m_knobGlide.stop();
+    else if (m_knobGlide.advance(m_totalDegrees, m_state.muted ? 0 : m_state.volume, m_now))
+        m_dirty |= Knob;
     if (m_dirty & Controls)
         drawControls();
     else
@@ -1278,6 +1424,11 @@ void SdPlayer::update(uint32_t now, AudioManager &audio)
     {
         audio.consumeAudioData();
         return;
+    }
+    if (m_cursor >= 0 && static_cast<int32_t>(now - m_cursorTime) >= static_cast<int32_t>(CursorTimeout))
+    {
+        clearCursor();
+        revealSelected();
     }
     // Gehalten öffnet das Haus den Schlaftimer noch bei aufliegendem Finger.
     if (m_hit == Hit::Power && !m_cancelled && !m_held && static_cast<int32_t>(now - m_pressTime) >= static_cast<int32_t>(HomeHold))
@@ -1329,7 +1480,7 @@ void SdPlayer::drawPause()
 {
     const uint16_t panel = farbe(Rolle::GemFlaeche);
     uint16_t color = farbe(Rolle::GemAkzent);
-    // SD.PausePuls: in der Pause pendelt das Symbol im 3-s-Takt zwischen Gem.TextHell und dem Tastengrund Gem.Flaeche
+    // SD.PausePuls: in der Pause pendelt das Symbol im 3-s-Takt zwischen Gem.TextHell und dem Buttongrund Gem.Flaeche
     if (m_playback.state == SdPlaybackStatus::State::Paused)
     {
         const float phase = static_cast<float>(m_now % 3000) / 3000;

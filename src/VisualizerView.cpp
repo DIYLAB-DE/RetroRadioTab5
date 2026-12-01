@@ -65,27 +65,20 @@ void VisualizerView::update(uint32_t now, AudioManager &audio, bool silent)
         audio.consumeAudioData();
     }
     visualizer.draw(false);
-    // Ohne Schreibzugriff seit dem letzten Durchlauf entfällt der Zeilenvergleich, der für den ganzen Streifen rund 5,5 ms kostet.
-    // Der Zeilenvergleich sendet nur geänderte Zeilen. Geht eine Übertragung unterwegs verloren, bliebe der alte Inhalt stehen,
-    // bis sich die Zeile wieder ändert, am Fuß des Spektrums kann das bei gleichmäßiger Musik lange dauern. Deshalb gehen die
-    // eigenen Flächen zusätzlich im Abstand RefreshMs vollständig ans Display, die Uhr rechts neben dem Goniometer bleibt unberührt.
+    // Ohne Schreibzugriff seit dem letzten Durchlauf entfällt der Zeilenvergleich, der für den ganzen Streifen rund 5,5 ms kostet. Der Zeilenvergleich sendet nur geänderte Zeilen. Geht eine Übertragung unterwegs verloren, bliebe der alte Inhalt stehen, bis sich die Zeile wieder ändert, am Fuß des Spektrums kann das bei gleichmäßiger Musik lange dauern. Deshalb gehen die eigenen Flächen zusätzlich im Abstand RefreshMs vollständig ans Display, die Uhr rechts neben dem Goniometer bleibt unberührt.
     const bool refresh = static_cast<int32_t>(now - m_lastRefresh) >= static_cast<int32_t>(RefreshMs);
     if (refresh)
         m_lastRefresh = now;
     const bool written = visualizer.takeCanvasWritten() || m_force || refresh;
     const bool full = m_force || refresh;
-    // Teilflächen in Originalkoordinaten (800x480), über die Geometrie der Instanz auf ihre Zeichenfläche abgebildet:
-    // oberer Streifen 341..800 x 354..425. Beim Goniometer nur bis 713, dazu der Fuß 341..505 x 425..480. Der Fuß endet mit dem
-    // Goniometer-VU-Balken bei 505, die Tasten darunter beginnen in der Tab5-Geometrie bereits bei 847 und damit vor mapX(513) = 849.
-    // Die Zwischenzeile 341..800 x 425..435 bis zur Tastenreihe zeichnet im Betrieb niemand, sie wird nur bei der Auffrischung gesendet.
+    // Teilflächen in Originalkoordinaten (800x480), über die Geometrie der Instanz auf ihre Zeichenfläche abgebildet: oberer Streifen 341..800 x 354..425. Beim Goniometer nur bis 713, dazu der Fuß 341..505 x 425..480. Der Fuß endet mit dem Goniometer-VU-Balken bei 505, die Buttons darunter beginnen in der Tab5-Geometrie bereits bei 847 und damit vor mapX(513) = 849. Die Zwischenzeile 341..800 x 425..435 bis zur Buttonreihe zeichnet im Betrieb niemand, sie wird nur bei der Auffrischung gesendet.
     auto &canvas = m_active->canvas;
     const bool gonio = mode() == VisMode::VIS_GONIO;
     const int left = visualizer.mapX(341), top = visualizer.mapY(354), stripBottom = visualizer.mapY(425), bottom = visualizer.mapY(480);
     const int gonioRight = visualizer.mapX(713), right = visualizer.mapX(800), tailRight = visualizer.mapX(505), gapBottom = visualizer.mapY(435);
     if (written)
         canvas.presentRegion(*m_display, left, top, (gonio ? gonioRight : right) - left, stripBottom - top, m_x, m_y, full);
-    // Eine fehlerhafte Übertragung, die in der Zwischenzeile landet, bliebe sonst bis zum nächsten Ansichtswechsel stehen. Die
-    // Zeichenfläche ist dort Grund, im Goniometermodus links der obere Teil des Fußes. Die Tastenreihe ab 435 bleibt unberührt.
+    // Eine fehlerhafte Übertragung, die in der Zwischenzeile landet, bliebe sonst bis zum nächsten Ansichtswechsel stehen. Die Zeichenfläche ist dort Grund, im Goniometermodus links der obere Teil des Fußes. Die Buttonreihe ab 435 bleibt unberührt.
     if (refresh)
         canvas.presentRegion(*m_display, left, stripBottom, right - left, gapBottom - stripBottom, m_x, m_y + stripBottom - top, true);
     if (gonio && m_force)

@@ -8,9 +8,9 @@
 #include <algorithm>
 #include "index_html_gz.h"
 #include <cJSON.h>
+#include <esp_chip_info.h>
 #include <esp_random.h>
 #include <esp_heap_caps.h>
-#include <esp_ota_ops.h>
 #include <esp_timer.h>
 #include <mbedtls/platform_util.h>
 #include <memory>
@@ -537,7 +537,11 @@ char *WebPortal::statusJson(bool radio)
         snprintf(text, sizeof(text), "%lu min", static_cast<unsigned long>(config.syncIntervalMs / 60000));
         cJSON_AddStringToObject(ntp, "interval", text);
         auto *system = cJSON_AddObjectToObject(o.get(), "system");
-        cJSON_AddStringToObject(system, "mcu", "ESP32-P4 Rev. 1.0 / 360 MHz");
+        esp_chip_info_t chip{};
+        esp_chip_info(&chip);
+        // Revision im Format Haupt * 100 + Neben, wie sie auch esptool und der geprüfte Upload ausgeben.
+        snprintf(text, sizeof(text), "ESP32-P4 Rev. %u.%u / %lu MHz", static_cast<unsigned>(chip.revision / 100), static_cast<unsigned>(chip.revision % 100), static_cast<unsigned long>(getCpuFrequencyMhz()));
+        cJSON_AddStringToObject(system, "mcu", text);
         cJSON_AddStringToObject(system, "ram", "32 MiB PSRAM");
         snprintf(text, sizeof(text), "%lu / %lu Bytes", static_cast<unsigned long>(s.firmwareBytes), static_cast<unsigned long>(s.appCapacity));
         cJSON_AddStringToObject(system, "software", text);
@@ -1032,7 +1036,7 @@ esp_err_t WebPortal::stations(httpd_req_t *r, const char *input)
     cmd.reorder = order != nullptr;
     if (reset)
     {
-        // Defaults werden aus der bereits übernommenen Quelle gelesen, erst danach gemeinsam gespeichert.
+        // Die Vorgaben werden aus der bereits übernommenen Quelle gelesen, erst danach gemeinsam gespeichert.
         for (int i = 0; i < MAX_STATIONS; ++i)
         {
             auto &s = m_stationScratch[i];
@@ -1085,8 +1089,7 @@ esp_err_t WebPortal::stations(httpd_req_t *r, const char *input)
         if (favorites > 10)
             return result(r, 400);
     }
-    // Ohne order alle geänderten URLs markieren, da die lokale Senderwahl während des Speicherns wechseln kann. Mit order darf
-    // sich nichts außer der Reihenfolge ändern, der Koordinator ordnet die Senderwahl erst beim Anwenden neu zu.
+    // Ohne order alle geänderten URLs markieren, da die lokale Senderwahl während des Speicherns wechseln kann. Mit order darf sich nichts außer der Reihenfolge ändern, der Koordinator ordnet die Senderwahl erst beim Anwenden neu zu.
     bool sameStations = true;
     m_stations->withStations([&](const Station *old, int count)
     {

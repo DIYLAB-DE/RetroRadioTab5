@@ -5,13 +5,10 @@ Konvertiert webui/index.html -> include/index_html_gz.h (PROGMEM Byte-Array)
 Aufruf:
   python3 scripts/generate_html_header.py
 
-Oder als PlatformIO pre-build Script in platformio.ini:
+Oder als PlatformIO-Pre-Build-Skript in platformio.ini:
   extra_scripts = pre:scripts/generate_html_header.py
 
-Ein vorhandener Header bleibt unberührt, wenn sein Array zum HTML entpackt und
-er sonst genau dem Generatorformat entspricht. Verschiedene zlib-Fassungen
-(etwa zlib-ng) komprimieren denselben Inhalt anders, ohne diesen Vergleich
-wäre der versionierte Header nach jedem Build geändert.
+Ein vorhandener Header bleibt unberührt, wenn sein Array zum HTML entpackt und er sonst genau dem Generatorformat entspricht. Verschiedene zlib-Fassungen (etwa zlib-ng) komprimieren denselben Inhalt anders, ohne diesen Vergleich wäre der versionierte Header nach jedem Build geändert.
 """
 
 import gzip
@@ -20,9 +17,7 @@ import re
 import sys
 import zlib
 
-# Unter PlatformIO/SCons steht env nach dem Import zur Verfügung. Daraus lässt
-# sich die Projektwurzel zuverlässig ableiten, egal in welchem Unterordner
-# dieses Script liegt. Beim direkten Aufruf bleibt _PIO_BUILD False.
+# Unter PlatformIO/SCons steht env nach dem Import zur Verfügung. Daraus lässt sich die Projektwurzel zuverlässig ableiten, egal in welchem Unterordner dieses Skript liegt. Beim direkten Aufruf bleibt _PIO_BUILD False.
 _PIO_BUILD = False
 try:
     Import("env")
@@ -35,7 +30,7 @@ def resolve_project_dir():
     """Liefert das Projekt-Wurzelverzeichnis, in dem webui/ und include/ liegen."""
     if _PIO_BUILD:
         return env.subst("$PROJECT_DIR")
-    # Standalone: eine Ebene über dem scripts-Ordner, sonst das aktuelle Verzeichnis.
+    # Beim direkten Aufruf: eine Ebene über dem scripts-Ordner, sonst das aktuelle Verzeichnis.
     try:
         here = os.path.dirname(os.path.abspath(__file__))
     except NameError:
@@ -87,8 +82,7 @@ def parse_header_payload(text):
     """
     Liest das Gzip-Array aus einem Headertext.
 
-    Gibt die Bytes zurück oder None, wenn Array oder INDEX_HTML_GZ_SIZE fehlen,
-    ein Eintrag kein 0xHH ist oder die Länge nicht zur Größenangabe passt.
+    Gibt die Bytes zurück oder None, wenn Array oder INDEX_HTML_GZ_SIZE fehlen, ein Eintrag kein 0xHH ist oder die Länge nicht zur Größenangabe passt.
     """
     size = re.search(r"INDEX_HTML_GZ_SIZE = (\d+);", text)
     array = re.search(r"INDEX_HTML_GZ\[\] PROGMEM = \{(.*?)\};", text, re.S)
@@ -105,8 +99,7 @@ def header_is_current(header_path, raw):
     """
     Prüft, ob der vorhandene Header unverändert bleiben kann.
 
-    Wahr nur, wenn die Datei lesbar ist, ihr Array zu raw entpackt und sie Byte
-    für Byte dem Generatorformat für genau dieses Array entspricht.
+    Wahr nur, wenn die Datei lesbar ist, ihr Array zu raw entpackt und sie Byte für Byte dem Generatorformat für genau dieses Array entspricht.
     """
     try:
         with open(header_path, "rb") as f:
@@ -131,7 +124,6 @@ def generate_header(input_path, output_path):
         print(f"[WebUI] Quelldatei nicht gefunden: {input_path}")
         return False
 
-    # Lesen
     with open(input_path, "rb") as f:
         raw = f.read()
 
@@ -139,13 +131,11 @@ def generate_header(input_path, output_path):
         print(f"[WebUI] Inhalt unverändert, Header bleibt: {output_path}")
         return True
 
-    # Komprimieren
     compressed = gzip.compress(raw, compresslevel=9, mtime=0)
     raw_size = len(raw)
     gz_size = len(compressed)
     saving = 100 - (gz_size * 100 // raw_size)
 
-    # Header schreiben
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
     with open(output_path, "wb") as out:
@@ -155,9 +145,8 @@ def generate_header(input_path, output_path):
     return True
 
 
-# Ausführung
 if _PIO_BUILD:
-    # Als pre:-Script direkt ausführen, nicht als deferred Action.
+    # Als pre:-Skript direkt ausführen, nicht als verzögerte Aktion.
     generate_header(INPUT_FILE, OUTPUT_FILE)
 elif __name__ == "__main__":
     inp = sys.argv[1] if len(sys.argv) > 1 else INPUT_FILE

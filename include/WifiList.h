@@ -6,7 +6,7 @@
 class WifiList
 {
 public:
-    static constexpr size_t MaxNetworks = 24, PageSize = 5;
+    static constexpr size_t MaxNetworks = 24, PageSize = 5; ///< Höchstzahl der Netze eines Suchergebnisses, Netze je Seite
 
     /** @brief Ein gefundenes Netz. */
     struct Network

@@ -68,7 +68,7 @@ enum class AudioManagerEventType
     ICY_URL,         ///< ICY-URL-Information
     ICY_LOGO,        ///< ICY-Logo-Information
     LAST_HOST,       ///< Information über den letzten Host
-    COVER_IMAGE,     ///< Coverpositionen verfügbar. Werden in einen eigenen begrenzten Ereignispuffer kopiert
+    COVER_IMAGE,     ///< Wird nicht eingereiht. Coverpositionen liefert takeCover() aus einer eigenen Warteschlange
     LYRICS           ///< Liedtext verfügbar
 };
 
@@ -78,7 +78,7 @@ enum class AudioManagerEventType
  * Der AudioManager ist eine zentrale Klasse zur Verwaltung und Analyse von Audio-Streams. Er verarbeitet sowohl die eigentlichen Audio-Samples als auch verschiedene Metadaten und Events, die von der Audio-Library gesendet werden.
  *
  * Hauptfunktionen:
- * - Real-time Audio-Sample-Analyse (RMS, Peak, Mono-Erkennung)
+ * - Echtzeit-Analyse der Audio-Samples (RMS, Peak, Mono-Erkennung)
  * - Begrenzte Text-Event-Queue, älteste Meldung wird bei Überlauf ersetzt
  * - Pufferung von Audio-Samples für weitere Verarbeitung
  * - Thread-sichere Datenübertragung zwischen Audio-Callbacks und Haupt-Thread
@@ -223,7 +223,7 @@ public:
 
     /**
      * @brief Holt das älteste Event aus der Queue
-     * @param type (out) Event-Typ des dequeued Events
+     * @param type (out) Event-Typ des entnommenen Events
      * @param out (out) Zielpuffer für Event-Text/Payload (kann nullptr sein)
      * @param len Größe des Ausgabepuffers einschließlich Nullterminator
      * @param requestId Optionales Ziel für die Wiedergabekennung des entnommenen Events
@@ -458,7 +458,7 @@ private:
     bool parseId3Metadata(const char *id3String);
 
     /**
-     * @brief Case-insensitive String-Vergleich am Anfang
+     * @brief Vergleicht den Anfang eines Strings ohne Beachtung der Groß- und Kleinschreibung
      * @param str Der zu prüfende String
      * @param prefix Der Präfix nach dem gesucht wird
      * @return true wenn str mit prefix beginnt (case-insensitive)

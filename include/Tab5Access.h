@@ -108,7 +108,7 @@ public:
     /** @brief Prüft genau einen zentral zugeordneten Kontakt. @param phase Kontaktphase. @param x Physische X-Koordinate. @param y Physische Y-Koordinate. @return true bei abgeschlossener Einwärts-/Auswärtsgeste, der Aufrufer aktiviert die Sperre. */
     bool touch(Tab5Access::TouchPhase phase, int32_t x, int32_t y);
 
-    /** @brief Meldet die laufende Eckengeste, während der MainScreen-Tasten gesperrt bleiben. @return true nach Eintritt in eine der beiden Startzonen. */
+    /** @brief Meldet die laufende Eckengeste, während der die Symbole des MainScreens gesperrt bleiben. @return true nach Eintritt in eine der beiden Startzonen. */
     bool tracking() const
     {
         return m_tracking;
@@ -143,6 +143,13 @@ public:
         m_timerSleep = true;
         m_sleeping = m_requireRelease = true;
         return Event::Sleep;
+    }
+
+    /** @brief Weckt sofort wie ein neuer Kontakt nach dem Loslassen, für Bedienwege ohne Touch. @return Wake aus dem Schlaf, sonst None. */
+    Event wakeNow()
+    {
+        m_requireRelease = false;
+        return observeTouch(true);
     }
 
     /** @brief Meldet den eigenen Zeitfenster-Schlafzustand. @return true nach Sleep bis Wake. */

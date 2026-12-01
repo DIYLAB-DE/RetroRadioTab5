@@ -40,8 +40,6 @@
 class Logger
 {
 public:
-    // Öffentliche Typen und Enums
-
     /**
      * @enum Level
      * @brief Vordefinierte Logging-Level zur strukturierten Log-Ausgabe.
@@ -106,8 +104,6 @@ public:
      */
     static const Tag TAGS[11];
 
-    // Singleton-Verwaltung
-
     /**
      * @brief Initialisiert den Singleton-Logger (nur einmal in main.cpp aufrufen).
      * @param enabled      Logging global aktivieren/deaktivieren
@@ -149,8 +145,6 @@ public:
      */
     ~Logger();
 
-    // Konfiguration
-
     /**
      * @brief Logging ein- oder ausschalten.
      * @param enabled true = Logging aktiv, false = alle Ausgaben unterdrückt
@@ -167,7 +161,9 @@ public:
     class AnswerScope
     {
     public:
+        /** @brief Lässt ab hier die Ausgaben des aufrufenden Tasks durch. */
         AnswerScope();
+        /** @brief Beendet die Ausnahme, danach gilt wieder der Schalter. */
         ~AnswerScope();
         AnswerScope(const AnswerScope &) = delete;
         AnswerScope &operator=(const AnswerScope &) = delete;
@@ -187,8 +183,6 @@ public:
      * Nach dem Aufruf beginnt die Zeitmessung von neuem bei 00:00.000.
      */
     void resetTime();
-
-    // Standard-Logging mit vordefinierten Tags
 
     /**
      * @brief Loggt eine Nachricht ohne Zeilenumbruch.
@@ -230,8 +224,6 @@ public:
      */
     void printfPlain(const char *format, ...);
 
-    // Custom-Tag-Logging
-
     /**
      * @brief Loggt eine Nachricht mit benutzerdefiniertem Tag (mit Zeilenumbruch).
      * @param tag   Name des Custom-Tags
@@ -253,8 +245,6 @@ public:
     void printCustom(const char *tag, const char *msg, const char *color = CYAN);
 
 private:
-    // Private Konstruktoren und Member
-
     /**
      * @brief Privater Konstruktor für Singleton-Pattern.
      * @param enabled      Logging global aktivieren/deaktivieren
@@ -272,8 +262,6 @@ private:
     char *_buffer;                    ///< Interner Puffer für Log-Ausgaben
     size_t _bufferSize;               ///< Größe des Puffers in Bytes
     SemaphoreHandle_t _mtx = nullptr; ///< FreeRTOS-Mutex für atomare Ausgaben
-
-    // Private Hilfsfunktionen
 
     /** @brief Ausgabe erlaubt: Logging an oder der aufrufende Task steht in einem AnswerScope. */
     bool allowed() const;
@@ -331,11 +319,9 @@ private:
     void unlock();
 };
 
-// MAKROS FÜR KÜRZERE SYNTAX
-
 /**
  * @brief Makros für vereinfachten Logger-Zugriff ohne getInstance() schreiben zu müssen.
- * @note Diese Makros sind nur verfügbar, wenn der Logger bereits initialisiert wurde.
+ * @note Vor Logger::init() löst jeder Aufruf die Assertion von getInstance() aus.
  */
 
 /// @brief Audio-Zeile im printf-Stil, gleiche Ausgabe wie LOG_AUDIO_F
@@ -374,31 +360,31 @@ private:
 /// @brief Loggt eine Erfolgs-Nachricht ohne Zeilenumbruch
 #define LOG_SUCCESS_PRINT(msg) Logger::getInstance().print(Logger::SUCCESS, msg)
 
-/// @brief Printf-Style Logging mit beliebigem Level
+/// @brief Zeile im printf-Stil mit beliebigem Level
 #define LOG_PRINTF(level, format, ...) Logger::getInstance().printf(level, format, ##__VA_ARGS__)
 
-/// @brief Printf-Style Info-Logging
+/// @brief Info-Zeile im printf-Stil
 #define LOG_INFO_F(format, ...) Logger::getInstance().printf(Logger::INFO, format, ##__VA_ARGS__)
 
 /// @brief Zeile ohne Tag im printf-Stil, Zeilenende hängt der Logger an
 #define LOG_PLAIN_F(format, ...) Logger::getInstance().printfPlain(format, ##__VA_ARGS__)
 
-/// @brief Printf-Style Warn-Logging
+/// @brief Warnzeile im printf-Stil
 #define LOG_WARNING_F(format, ...) Logger::getInstance().printf(Logger::WARNING, format, ##__VA_ARGS__)
 
-/// @brief Printf-Style Fehler-Logging
+/// @brief Fehlerzeile im printf-Stil
 #define LOG_ERROR_F(format, ...) Logger::getInstance().printf(Logger::ERROR, format, ##__VA_ARGS__)
 
-/// @brief Printf-Style Erfolgs-Logging
+/// @brief Erfolgszeile im printf-Stil
 #define LOG_SUCCESS_F(format, ...) Logger::getInstance().printf(Logger::SUCCESS, format, ##__VA_ARGS__)
 
-/// @brief Printf-Style Audio-Logging
+/// @brief Audio-Zeile im printf-Stil
 #define LOG_AUDIO_F(format, ...) Logger::getInstance().printf(Logger::AUDIO, format, ##__VA_ARGS__)
 
-/// @brief Printf-Style Radio-Logging
+/// @brief Radio-Zeile im printf-Stil
 #define LOG_RADIO_F(format, ...) Logger::getInstance().printf(Logger::RADIO, format, ##__VA_ARGS__)
 
-/// @brief Printf-Style Einstellungs-Logging
+/// @brief Einstellungszeile im printf-Stil
 #define LOG_SETTINGS_F(format, ...) Logger::getInstance().printf(Logger::SETTINGS, format, ##__VA_ARGS__)
 
 /// @brief Custom-Tag mit Zeilenumbruch (Standardfarbe: Cyan)

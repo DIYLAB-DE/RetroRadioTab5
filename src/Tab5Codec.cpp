@@ -13,7 +13,7 @@ namespace
     constexpr uint8_t ChipPowerDown = 0xff;     ///< Wert für abgeschalteten Chip
     constexpr uint32_t MuteSettleMs = 1;        ///< Wartezeit nach dem Stummschalten vor dem Herunterfahren
     constexpr int PowerDownAttempts = 3;        ///< Versuche für Stummschalten und Herunterfahren, ein Versuch dauert etwa 1 ms plus sechs I2C-Zugriffe
-    constexpr uint32_t StmStartSettleMs = 50;   ///< Einschwingzeit des Ausgangs nach dem Start der Zustandsmaschine, bevor der Verstärker freigegeben wird. Ohne sie knackte der Start hörbar
+    constexpr uint32_t StmStartSettleMs = 50;   ///< Einschwingzeit des Ausgangs nach dem Start der Zustandsmaschine, bevor der Verstärker freigegeben wird. Ohne sie knackt der Start hörbar
 
     /** @brief Ein ES8388-Register mit seinem Startwert. */
     struct CodecRegister
@@ -39,7 +39,7 @@ namespace
         {0x2f, 0x1e},
         {0x30, 0x1e},
         {0x31, 0x1e},
-        {0x02, 0x1a}, // DAC-Zustandsmaschine zurücksetzen (Bit 4) und wieder freigeben, nachdem Wortlänge und Taktverhältnis stehen: Mit dem Start aus der Reset-Vorgabe richtete sich der Empfänger etwa jeden zweiten Start neben dem Wort aus. Referenzspannung und Ausgänge bleiben dabei an, sonst knackt es.
+        {0x02, 0x1a}, // DAC-Zustandsmaschine zurücksetzen (Bit 4) und wieder freigeben, nachdem Wortlänge und Taktverhältnis stehen: Mit dem Start aus der Reset-Vorgabe richtet sich der Empfänger etwa jeden zweiten Start neben dem Wort aus. Referenzspannung und Ausgänge bleiben dabei an, sonst knackt es.
         {0x02, 0x0a}};
 
     /** @brief Prüft ein Codec-Register durch Rücklesen. */

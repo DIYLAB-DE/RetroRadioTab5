@@ -31,7 +31,7 @@ public:
         close();
     }
 
-    /** @brief Kopiert Titel und Eingabe nach dem Löschen der vorherigen Eingabe. @param title Gültiger UTF-8-Titel mit höchstens 95 Bytes. @param initial Gültiger UTF-8-Anfangswert innerhalb maxBytes. @param maxBytes Eingabegrenze 1..64 ohne Nullterminator. @param mode Text, Passwort, Zahlen oder PIN. append prüft Zeichenbeschränkungen numerischer Modi. @param language Tastatursprache. @return false bei ungültigen Zeigern, Texten oder Grenzen. Dialog bleibt geschlossen. */
+    /** @brief Kopiert Titel und Eingabe nach dem Löschen der vorherigen Eingabe. @param title Gültiger UTF-8-Titel mit höchstens 95 Bytes. @param initial Gültiger UTF-8-Anfangswert innerhalb maxBytes. @param maxBytes Eingabegrenze 1..64 ohne Nullterminator. @param mode Text oder Passwort. append prüft keine Zeichen je Modus. @param language Tastatursprache. @return false bei ungültigen Zeigern, Texten oder Grenzen. Dialog bleibt geschlossen. */
     bool open(const char *title, const char *initial, size_t maxBytes, Mode mode, LangIndex language);
     static constexpr size_t MaxChanges = 4; ///< Größe des Empfangsfelds von drawChanges
     /** @brief Zeichnet Rahmen, Eingabe und Tasten vollständig, nativ in 1280x720. @param canvas Szene mit hergestelltem Hintergrund. Muss für Cursor-Treffertests bis close gültig bleiben. */
@@ -120,7 +120,7 @@ private:
     static const SettingsKeyDef LAYOUT_EN_UPPERCASE[Layout::KEYBOARD_ROWS][Layout::MAX_COLS];
     static const SettingsKeyDef LAYOUT_EN_SYMBOLS_LOWERCASE[Layout::KEYBOARD_ROWS][Layout::MAX_COLS];
     static const SettingsKeyDef LAYOUT_EN_SYMBOLS_UPPERCASE[Layout::KEYBOARD_ROWS][Layout::MAX_COLS];
-    char m_title[96]{}, m_value[65]{};                  ///< Titel, Eingabepuffer für höchstens 64 Bytes samt Terminator
+    char m_title[96]{}, m_value[65]{};                  ///< Titel, Eingabepuffer für höchstens 64 Bytes und Terminator
     size_t m_limit = 0, m_cursor = 0, m_keyCount = 0;    ///< Maximale Länge in Bytes, Cursorposition als Byteversatz, Zahl der Tasten
     Key m_keys[Layout::KEYBOARD_ROWS * Layout::MAX_COLS]{}; ///< Tasten der aktuellen Ebene
     Mode m_mode = Mode::Text;                            ///< Eingabeart
@@ -130,7 +130,7 @@ private:
     bool m_active = false, m_capsLock = false, m_passwordVisible = false, m_contact = false, m_blink = true, m_changed = false, m_startPending = false; ///< Geöffnet. Dauergroßschreibung. Passwort sichtbar. Kontakt läuft. Cursor sichtbar. Änderung noch an update zu melden. Startzeit noch zu setzen
     bool m_keysDirty = false, m_inputDirty = false, m_titleDirty = false; ///< Seit dem letzten Zeichnen geänderte Teile
     int m_drawnPressed = -1;                             ///< Zuletzt gezeichnete gedrückte Taste
-    uint32_t m_now = 0, m_startedAt = 0, m_pressedAt = 0, m_lastRepeat = 0, m_lastRelease = 0, m_lastBlink = 0; ///< Zeiten in ms: aktuell, Öffnen, Tastendruck, letzte Wiederholung, letztes Loslassen, letzter Cursorwechsel
+    uint32_t m_now = 0, m_startedAt = 0, m_pressedAt = 0, m_lastRepeat = 0, m_lastRelease = 0; ///< Zeiten in ms: aktuell, Öffnen, Tastendruck, letzte Wiederholung, letztes Loslassen
     bool m_hasReleased = false;                          ///< Seit dem Öffnen wurde mindestens einmal losgelassen
     int m_pressed = -1;                                  ///< Gedrückte Taste oder -1
     const char *m_repeatAction = nullptr;                ///< Aktion der gehaltenen wiederholbaren Taste
@@ -143,11 +143,11 @@ private:
     void moveCursor(int direction);
     /** @brief Bestimmt die nächste UTF-8-Cursorposition anhand der Schriftbreite in der zuletzt verwendeten Zeichenfläche. */
     size_t cursorFromTouch(int x) const;
-    /** @brief Liefert das Eingabefeld mit Platz für die Sichtbarkeitstaste im Passwort- und PIN-Modus. */
+    /** @brief Liefert das Eingabefeld mit Platz für die Sichtbarkeitstaste im Passwortmodus. */
     SettingsUi::Rect inputRect() const;
     /** @brief Liefert die Schließen-Taste. */
     static SettingsUi::Rect closeRect();
-    /** @brief Liefert die Sichtbarkeitstaste im Passwort- und PIN-Modus. */
+    /** @brief Liefert die Sichtbarkeitstaste im Passwortmodus. */
     SettingsUi::Rect eyeRect() const;
     /** @brief Zeichnet Titel- oder Fehlerzeile über ihren Grund. @return Bereich der Zeile. */
     SettingsUi::Rect drawTitle(UiCanvas &canvas) const;

@@ -30,7 +30,7 @@ namespace
     constexpr const char *LocalNamePrefix = "RetroRadio "; ///< Eigener Bluetooth-Name. Dahinter stehen die letzten drei Byte der eigenen Adresse, damit mehrere Sender unterscheidbar bleiben
     constexpr size_t LocalNameSize = 32;                 ///< Puffer für den Namen, die Bibliothek merkt sich nur den Zeiger
     constexpr size_t AddressTextSize = 18;               ///< „AA:BB:CC:DD:EE:FF“ mit Nullbyte
-    constexpr int MaxListedBonds = 8;                    ///< So viele Kopplungen werden geloggt und von VERGISS gelöscht, der Pico koppelt nur auf Befehl
+    constexpr int MaxListedBonds = 8;                    ///< So viele Kopplungen werden geloggt und von VERGISS je Durchgang gelöscht, der Pico koppelt nur auf Befehl
     constexpr esp_bd_addr_t NoAddress = {};              ///< Leere Adresse: nichts gespeichert
 
     constexpr int StartupAttempts = 3;                                                ///< Verbindungsversuche zum gespeicherten Gerät nach dem Start, danach still
@@ -50,7 +50,7 @@ namespace
     constexpr size_t EscapedNameSize = NameMaxBytes * 3 + 1;                          ///< Name im Protokoll, jedes Byte höchstens als %XX
     constexpr size_t EventSlots = 24;                                                 ///< Plätze der Queue von den Bluetooth-Tasks an loop()
     constexpr uint32_t HeartBeatMs = 10000;                                           ///< Takt des Herzschlags der Bibliothek, startet nach einer Verbindung die Medien
-    constexpr const char *StoreNamespace = "connected_bda";                           ///< NVS-Bereich der Bibliothek, damit die Kopplung aus Schritt 2a gilt
+    constexpr const char *StoreNamespace = "connected_bda";                           ///< NVS-Bereich der Bibliothek, damit eine von ihr gespeicherte Kopplung weiter gilt
     constexpr const char *StoreAddressKey = "src_bda";                                ///< Adresse als 6-Byte-Blob, Format der Bibliothek
     constexpr const char *StoreNameKey = "src_name";                                  ///< Name als Zeichenkette, nur von dieser Firmware
     constexpr const char *StoreVolumeKey = "src_volume";                              ///< Gerätelautstärke 0..127 als Byte, nur von dieser Firmware
@@ -1420,7 +1420,7 @@ namespace
         sendLine("TREFFER %s %s%s%s", addressText, rssiText, escaped[0] ? " " : "", escaped);
     }
 
-    /** @brief Löscht Kopplungen und gespeicherte Gerät und beantwortet ein wartendes oder sofortiges VERGISS. @param reason Anlass für das Log. */
+    /** @brief Löscht Kopplungen und das gespeicherte Gerät und beantwortet ein wartendes oder sofortiges VERGISS. @param reason Anlass für das Log. */
     void finishForget(const char *reason)
     {
         s_forgetPending = false;
@@ -1502,7 +1502,7 @@ namespace
         announceConnected();
     }
 
-    /** @brief Übernimmt eine vom Gerät gemeldete Lautstärke, meist nach dessen Tasten, und meldet sie dem Tab5 als KOPFHOERER (Name aus der Zeit, als nur Kopfhörer vorgesehen waren, gilt für jedes Gerät). Das Echo eines eben per LAUTSTAERKE gesetzten Werts geht nicht zurück, damit der Drehknopf beim Drehen nicht springt. */
+    /** @brief Übernimmt eine vom Gerät gemeldete Lautstärke, meist nach dessen Tasten, und meldet sie dem Tab5 als KOPFHOERER (der Name der Zeile gilt für jedes Gerät). Das Echo eines eben per LAUTSTAERKE gesetzten Werts geht nicht zurück, damit der Drehknopf beim Drehen nicht springt. */
     void handleVolume(uint8_t volume)
     {
         if (s_state != LinkState::Connected)

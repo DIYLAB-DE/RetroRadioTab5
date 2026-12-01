@@ -6,7 +6,7 @@
 #include "UiButton.h"
 #include "RadioDialogCanvas.h"
 
-#define MAX_TIMER_OPTIONS 6 ///< Höchstzahl der Timer-Optionen, zwei Zeilen à drei Tasten
+#define MAX_TIMER_OPTIONS 6 ///< Höchstzahl der Timer-Optionen, zwei Zeilen à drei Buttons
 
 /**
  * @brief Modaler Sleep-Timer-Dialog samt Countdown
@@ -111,6 +111,19 @@ public:
     void cancelSleepTimer();
 
     /**
+     * @brief Schließt den offenen Dialog mit einer Option, als wäre ihr Button losgelassen worden, für Bedienwege ohne Touch
+     * @param index Position der Option aus setOptions(), ab 0
+     * @return false ohne offenen Dialog oder mit ungültiger Position
+     */
+    bool chooseOption(int index);
+
+    /**
+     * @brief Schließt den offenen Dialog über seine unteren Buttons, für Bedienwege ohne Touch: Ein laufender Countdown stoppt wie mit dem Stopp-Button, sonst gilt der Abbruch
+     * @return false ohne offenen Dialog
+     */
+    bool chooseCancel();
+
+    /**
      * @brief Prüft, ob der Dialog aktiv ist
      * @return true wenn aktiv, false sonst
      */
@@ -159,13 +172,13 @@ private:
         static constexpr int SEPARATOR_HEIGHT = 3; ///< Original 2
         static constexpr int MESSAGE_Y = 98;       ///< Original 65
 
-        // Tasten
+        // Buttons
         static constexpr int BUTTON_HEIGHT = 68;        ///< Original 45
         static constexpr int BUTTON_SPACING = 22;       ///< Original 15, abgerundet von 22,5, damit das Raster 68 + 22 = 90 genau 1,5 x 60 bleibt
         static constexpr int BUTTON_BORDER = 2;         ///< Original 1
         static constexpr int BUTTON_BORDER_PRESSED = 3; ///< Original 2
-        static constexpr int MATRIX_ROWS = 2;           ///< Zeilen der Optionstasten
-        static constexpr int MATRIX_COLS = 3;           ///< Spalten der Optionstasten
+        static constexpr int MATRIX_ROWS = 2;           ///< Zeilen der Options-Buttons
+        static constexpr int MATRIX_COLS = 3;           ///< Spalten der Options-Buttons
     };
 
     /**
@@ -178,9 +191,9 @@ private:
     };
 
     RadioDialogCanvas *m_tft; ///< Geliehene Zeichenfläche, kein Hardwarebesitz
-    UiButton buttons[MAX_TIMER_OPTIONS]; ///< Optionstasten
-    UiButton btnCancel;                  ///< Abbruchtaste
-    UiButton btnStopTimer;               ///< Stopptaste, nur bei laufendem Countdown
+    UiButton buttons[MAX_TIMER_OPTIONS]; ///< Options-Buttons
+    UiButton btnCancel;                  ///< Abbruch-Button
+    UiButton btnStopTimer;               ///< Stopp-Button, nur bei laufendem Countdown
 
     const char *buttonLabels[MAX_TIMER_OPTIONS]; ///< Beschriftungen der Optionen (Zeiger, nicht kopiert)
     int buttonValues[MAX_TIMER_OPTIONS];         ///< Minutenwerte der Optionen
@@ -212,7 +225,7 @@ private:
     struct TouchState
     {
         bool isTouching = false; ///< Kontakt liegt an
-        int activeButton = -1;   ///< -1 keine Taste, 0..5 Option, 98 Stopp, 99 Abbruch
+        int activeButton = -1;   ///< -1 kein Button, 0..5 Option, 98 Stopp, 99 Abbruch
     } touchState;
 
     /**
@@ -245,17 +258,17 @@ private:
     void drawMessage();
 
     /**
-     * @brief Zeichnet die Optionstasten in zwei Zeilen über den Steuertasten
+     * @brief Zeichnet die Options-Buttons in zwei Zeilen über den Steuer-Buttons
      */
     void drawTimerButtons();
 
     /**
-     * @brief Zeichnet Abbruch- und bei laufendem Countdown zusätzlich die Stopptaste
+     * @brief Zeichnet den Abbruch- und bei laufendem Countdown zusätzlich den Stopp-Button
      */
     void drawControlButtons();
 
     /**
-     * @brief Verarbeitet Touch-Eingaben, die Aktion gilt beim Loslassen auf der gedrückten Taste
+     * @brief Verarbeitet Touch-Eingaben, die Aktion gilt beim Loslassen auf dem gedrückten Button
      */
     void processTouchInput();
 
@@ -270,14 +283,14 @@ private:
     void checkSleepTimer();
 
     /**
-     * @brief Findet die Taste an einer Touchposition
+     * @brief Findet den Button an einer Touchposition
      * @return Optionsindex 0..buttonCount-1, 98 für Stopp, 99 für Abbruch oder -1
      */
     int findButtonAtPosition(int x, int y);
 
     /**
-     * @brief Aktualisiert die Hervorhebung der gedrückten Taste
-     * @param newActiveButton Index der neu aktiven Taste (0..5, 98 Stopp, 99 Abbruch, -1 keine)
+     * @brief Aktualisiert die Hervorhebung des gedrückten Buttons
+     * @param newActiveButton Index des neu aktiven Buttons (0..5, 98 Stopp, 99 Abbruch, -1 keiner)
      *
      * Zeichnet nur die zuvor und die jetzt aktive Schaltfläche in den Canvas, Displaytransfer und Hintergrundwiederherstellung übernimmt der Aufrufer.
      */

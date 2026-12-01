@@ -909,7 +909,7 @@ static const ExtendedChar PROGMEM FONT_EXTENDED[] = {
 static const int FONT_EXTENDED_COUNT = 10;
 
 DotMatrix::DotMatrix()
-    : _text(nullptr), _textLen(0), _textCapacity(0), _dotWidth(5), _dotHeight(5), _dotSpace(1), _charSpace(2) // Default: 2 Pixel zwischen Zeichen
+    : _text(nullptr), _textLen(0), _textCapacity(0), _dotWidth(5), _dotHeight(5), _dotSpace(1), _charSpace(2) // Vorgabe: 2 Pixel zwischen Zeichen
       ,
       _onColor(0), _onShadow(0), _offColor(0), _offShadow(0), _bgColor(0) // Die Farben setzt der Aufrufer vor dem Zeichnen
       ,
@@ -1093,7 +1093,7 @@ bool DotMatrix::updateScrollTimed(uint32_t nowMs)
     if (totalWidth <= 0 || _scrollSpeedPps <= 0)
         return false;
 
-    // 16.16 Fixed-Point Schritt = px/s * ms
+    // Schritt im 16.16-Festkommaformat aus Pixeln je Sekunde und vergangenen Millisekunden
     int64_t stepFP = (int64_t)_scrollSpeedPps * (int64_t)dt * 65536LL / 1000LL;
     _scrollOffsetFP += (int32_t)stepFP;
     _scrollOffset = _scrollOffsetFP >> 16;
@@ -1316,7 +1316,7 @@ void DotMatrix::drawInternal(UiCanvas *sprite, int x, int y, int clipWidth)
 
     int startX = x - (_scrollEnabled ? _scrollOffset : 0);
 
-    // Marquee: Bei aktivem Scrolling + Clipping den Text zweimal zeichnen, damit beim Rausscrollen links sofort die Wiederholung rechts nachkommt
+    // Lauftext: Bei aktivem Scrolling und Clipping den Text zweimal zeichnen, damit beim Hinauslaufen links sofort die Wiederholung rechts nachkommt
     const int totalWidth = getTextWidth();
     const int passes = (_scrollEnabled && clipWidth > 0 && totalWidth > 0) ? 2 : 1;
 

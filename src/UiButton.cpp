@@ -386,10 +386,6 @@ void UiButton::drawEyeOnSymbol(int16_t x, int16_t y, int16_t size, uint16_t colo
 {
     float scale = size / 24.0f;
 
-    int16_t half = size / 2;
-    int16_t left = x - half;
-    int16_t top = y - half;
-
     drawSmoothEllipseOnTarget(x, y, 12.0f * scale, 8.0f * scale, 1.7f, color, m_fillcolor);
 
     drawSmoothCircleOnTarget(x, y, 4 * scale, 1.7f, color, m_fillcolor);
@@ -937,7 +933,6 @@ void UiButton::drawButton(bool inverted, const char *long_name)
     }
     else
     {
-        int32_t text_width = target()->textWidth(display_text);
         int16_t text_x = x0 + (m_w >> 1) + m_xd;
 
         switch (m_textdatum)
@@ -955,7 +950,8 @@ void UiButton::drawButton(bool inverted, const char *long_name)
         case MR_DATUM:
         case TR_DATUM:
         case BR_DATUM:
-            text_x = x0 + m_w - text_width - m_inset + m_xd;
+            // Die rechte Ausrichtung zieht die Textbreite beim Zeichnen selbst ab.
+            text_x = x0 + m_w - m_inset + m_xd;
             break;
         }
 

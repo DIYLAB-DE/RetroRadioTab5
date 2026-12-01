@@ -575,8 +575,7 @@ void AppServices::execute()
             LOG_INFO("WLAN_SCAN START");
             const bool reconnect = WiFi.getAutoReconnect();
             WiFi.setAutoReconnect(false);
-            // Der C6 kann nach einem P4-Neustart noch einen früheren Verbindungsversuch fortsetzen.
-            // esp_wifi_scan_start lehnt währenddessen mit WIFI_STATE ab. Nur die Verbindung beenden, keine NVS-Daten löschen.
+            // Der C6 kann nach einem P4-Neustart noch einen früheren Verbindungsversuch fortsetzen. esp_wifi_scan_start lehnt währenddessen mit WIFI_STATE ab. Nur die Verbindung beenden, keine NVS-Daten löschen.
             const bool connected = WiFi.status() == WL_CONNECTED;
             if (!connected)
                 WiFi.disconnect(false, false);
@@ -642,8 +641,7 @@ void AppServices::execute()
         m_wifiBusy.store(false);
         if (m_cancel.load() == m_work.id)
             m_result.outcome = Settings::Outcome::Cancelled;
-        // Nach einem nicht erfolgreichen Test versucht Arduino weiter das Testnetz oder das WLAN bleibt getrennt, der Ablauf verbindet deshalb wieder die gespeicherten Profile.
-        // Kennung UINT32_MAX ist der USB-Test, dessen erfolgreiche Verbindung bis zum Neustart gelten soll.
+        // Nach einem nicht erfolgreichen Test versucht Arduino weiter das Testnetz oder das WLAN bleibt getrennt, der Ablauf verbindet deshalb wieder die gespeicherten Profile. Kennung UINT32_MAX ist der USB-Test, dessen erfolgreiche Verbindung bis zum Neustart gelten soll.
         if (m_work.type == Type::TestProfile)
             m_sequence.tested(m_result.error == Error::None && m_result.outcome == Settings::Outcome::Success, m_work.id == UINT32_MAX ? nullptr : m_work.profile.ssid);
     }

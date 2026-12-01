@@ -20,7 +20,7 @@
 
 namespace
 {
-    // Nativ 1,5-fach (SdPlayerTab5Layout::Explorer). Szene, Liste und Tasten in Koordinaten relativ zur linken oberen Dialogecke.
+    // Nativ 1,5-fach (SdPlayerTab5Layout::Explorer). Szene, Liste und Buttons in Koordinaten relativ zur linken oberen Dialogecke.
     namespace EL = SdPlayerTab5Layout::Explorer;
     constexpr int ListX = EL::LIST_X, ListY = EL::LIST_Y, ListWidth = EL::LIST_WIDTH, RowHeight = EL::ROW_H, ListHeight = EL::LIST_HEIGHT;
 }
@@ -119,12 +119,6 @@ bool FileExplorer::begin(lgfx::LGFX_Device &display, FileExplorerCallbacks callb
         return m_display == &display;
     m_display = &display;
     m_callbacks = callbacks;
-    m_font.unloadFont();
-    m_small.unloadFont();
-    m_fontData.set(ComfortaaBold27);
-    m_smallData.set(ComfortaaBold21);
-    if (!m_font.loadFont(&m_fontData) || !m_small.loadFont(&m_smallData))
-        return false;
     if (!m_entries)
         m_entries = static_cast<SdFileEntry *>(heap_caps_calloc(MaxEntries, sizeof(SdFileEntry), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     if (!m_collected)
@@ -183,6 +177,7 @@ bool FileExplorer::navigate(const char *path)
         m_dirty = true;
         return false;
     }
+    clearCursor();
     char copiedPath[256];
     stringutils::safeCopy(copiedPath, path);
     abortRequest();
@@ -223,6 +218,7 @@ bool FileExplorer::open(uint32_t generation, LangIndex language, bool canCollect
 
 void FileExplorer::cancel()
 {
+    clearCursor();
     abortRequest();
     m_active = false;
     m_hit = Hit::None;
@@ -355,7 +351,7 @@ void FileExplorer::setLanguage(LangIndex language)
 
 void FileExplorer::invalidate()
 {
-    m_dirty = m_frameDirty = true;
+    m_dirty = true;
 }
 
 FileExplorer::Hit FileExplorer::hitAt(int x, int y, int &row) const
@@ -368,6 +364,9 @@ FileExplorer::Hit FileExplorer::hitAt(int x, int y, int &row) const
     if (x >= ListX && x < ListX + ListWidth && y >= ListY && y < ListY + ListHeight && !m_busy)
     {
         const bool parent = strcmp(m_path, "/");
+        // Während der Rückfederung liegt über der ersten Zeile ein leerer Streifen, die Division würde ihn auf Zeile 0 runden.
+        if (y - ListY + m_scroll < 0)
+            return Hit::None;
         int index = (y - ListY + m_scroll) / RowHeight;
         if (parent && index == 0)
             return Hit::Up;
@@ -376,6 +375,79 @@ FileExplorer::Hit FileExplorer::hitAt(int x, int y, int &row) const
             return Hit::Row;
     }
     return Hit::None;
+}
+
+void FileExplorer::moveCursor(int steps)
+{
+    if (!m_active || !m_ready || m_busy || m_hit != Hit::None || !steps)
+        return;
+    const int total = static_cast<int>(m_count) + (strcmp(m_path, "/") ? 1 : 0);
+    if (total <= 0)
+        return;
+    if (m_cursor < 0 || m_cursor >= total)
+        m_cursor = steps > 0 ? 0 : total - 1;
+    else
+        m_cursor = std::clamp(m_cursor + steps, 0, total - 1);
+    revealCursor();
+}
+
+void FileExplorer::confirmCursor(bool held)
+{
+    if (!m_active || !m_ready || m_busy || m_hit != Hit::None || m_cursor < 0)
+        return;
+    const int parent = strcmp(m_path, "/") ? 1 : 0;
+    if (parent && m_cursor == 0)
+    {
+        if (held)
+            return;
+        // Eine Ebene höher: Der Pfad verliert seinen letzten Teil.
+        char path[256];
+        stringutils::safeCopy(path, m_path);
+        char *slash = strrchr(path, '/');
+        if (slash == path)
+            path[1] = 0;
+        else if (slash)
+            *slash = 0;
+        navigate(path);
+        return;
+    }
+    const int row = m_cursor - parent;
+    if (row >= static_cast<int>(m_count))
+        return;
+    if (m_entries[row].directory && !held)
+        navigate(m_entries[row].path);
+    else
+        toggle(row);
+}
+
+void FileExplorer::submitSelection()
+{
+    if (m_active && !m_busy)
+        submit();
+}
+
+void FileExplorer::clearCursor()
+{
+    if (m_cursor < 0)
+        return;
+    m_cursor = -1;
+    m_dirty = true;
+}
+
+void FileExplorer::revealCursor()
+{
+    const int total = static_cast<int>(m_count) + (strcmp(m_path, "/") ? 1 : 0);
+    if (m_cursor < 0 || m_cursor >= total)
+        return;
+    const int top = m_cursor * RowHeight;
+    if (top < m_scroll)
+        m_scroll = top;
+    else if (top + RowHeight > m_scroll + ListHeight)
+        m_scroll = top + RowHeight - ListHeight;
+    m_scroll = std::clamp(m_scroll, 0, std::max(0, total * RowHeight - ListHeight));
+    m_scrollPos = m_scroll;
+    m_scrollVelocity = 0;
+    m_dirty = true;
 }
 
 void FileExplorer::toggle(int row)
@@ -665,6 +737,12 @@ void FileExplorer::draw()
                 m_view.setTextDatum(MR_DATUM);
                 m_view.drawString(size, EL::SIZE_RIGHT, y + EL::ROW_TEXT_Y);
             }
+            // Die Markierung der Bedieneinheit ist ein Rahmen in der Titelfarbe: Fläche und Symbol der Zeile zeigen schon die Auswahl, und die Titelfarbe hebt sich von beiden Zeilenflächen ab.
+            if (m_cursor == index)
+            {
+                m_view.drawRect(1, y + 1, ListWidth - 2, RowHeight - 2, farbe(Rolle::GemTitel));
+                m_view.drawRect(2, y + 2, ListWidth - 4, RowHeight - 4, farbe(Rolle::GemTitel));
+            }
         }
     // Zeilenweise Speicherkopie statt pixelweisem pushSprite, beide Flächen RGB565 im selben Format
     {
@@ -704,7 +782,6 @@ void FileExplorer::draw()
     m_ok.drawButton(m_hit == Hit::Add && !m_cancelled);
     m_cancel.drawButton(m_hit == Hit::Cancel && !m_cancelled);
     Tab5Render::pushRegion(*m_display, static_cast<const uint16_t *>(m_scene.getBuffer()), EL::W, EL::X, EL::Y, EL::W, EL::H);
-    m_frameDirty = false;
 }
 
 void FileExplorer::update()

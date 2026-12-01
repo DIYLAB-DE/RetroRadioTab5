@@ -62,7 +62,7 @@ public:
     }
 
 private:
-    char m_title[96] = {}, m_value[65] = {};        ///< Titel, Eingabepuffer für höchstens 64 Bytes samt Terminator
+    char m_title[96] = {}, m_value[65] = {};        ///< Titel, Eingabepuffer für höchstens 64 Bytes und Terminator
     size_t m_limit = 0;                              ///< Maximale Eingabelänge in Bytes
     Mode m_mode = Mode::Text;                        ///< Eingabeart
     LangIndex m_language = LangIndex::DE;            ///< Sprache der Beschriftungen

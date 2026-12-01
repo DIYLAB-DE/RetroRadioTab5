@@ -257,11 +257,11 @@ namespace BtAudio
         uint32_t m_outputRate = 0;             ///< Ausgaberate der Tabelle in Hz
     };
 
-    /** @brief PI-Regler, der aus dem Füllstand eines Rings die Korrektur der Schrittweite bildet. Der Integralteil lernt den bleibenden Taktunterschied zwischen Tab5 und Ausgabe und bleibt über Neustarte der Ausgabe erhalten. */
+    /** @brief PI-Regler, der aus dem Füllstand eines Rings die Korrektur der Schrittweite bildet. Der Integralteil lernt den bleibenden Taktunterschied zwischen Tab5 und Ausgabe und bleibt über Neustarts der Ausgabe erhalten. */
     class DriftControl
     {
     public:
-        /** @param target Sollfüllstand in Frames. */
+        /** @brief Beginnt ohne gelernten Taktunterschied mit dem Füllstand auf dem Soll. @param target Sollfüllstand in Frames. */
         explicit DriftControl(uint32_t target = TargetFrames) : m_target(static_cast<float>(target)), m_smoothed(m_target)
         {
         }
@@ -317,7 +317,7 @@ namespace BtAudio
             Fading   ///< Blendet vor dem Verwerfen aus
         };
 
-        /** @param target Sollfüllstand und Vorlauf in Frames. */
+        /** @brief Beginnt stumm im Zustand Waiting. @param target Sollfüllstand und Vorlauf in Frames. */
         explicit OutputStage(uint32_t target = TargetFrames) : m_target(target)
         {
         }
@@ -461,6 +461,7 @@ namespace BtAudio
         static constexpr uint32_t WordsPerFrame = 4; ///< Zwei Unterrahmen zu 64 Zellen
         static constexpr uint32_t BlockFrames = 192; ///< Rahmen je Block des Kanalstatus, der erste trägt links die Präambel B
 
+        /** @brief Füllt die Zellentabelle der Datenhalbbytes und stellt den Kanalstatus auf OutputRate. */
         SpdifEncoder()
         {
             for (uint32_t value = 0; value < 16; ++value)

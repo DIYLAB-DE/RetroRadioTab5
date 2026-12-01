@@ -410,11 +410,11 @@ private:
     static constexpr int BIN_GAP = 2;        ///< Lücke zwischen den Balken des klassischen Spektrums, Original. Die Balkenbreite folgt aus der Verteilung über die ganze Fläche (Original 5 px, nativ 7 und 8 px)
     static constexpr int MAX_SAMPLES = 2048; ///< Maximale Anzahl von Audio-Samples
 
-    lgfx::PointerWrapper m_fontData;
+    lgfx::PointerWrapper m_fontData; ///< Speicherquelle der eingebetteten VLW-Schrift für m_font
     lgfx::VLWfont m_font; ///< Einmal beim Start geladene Instrumentenbeschriftung.
     Gfx *m_tft = nullptr;       ///< Geliehener logischer Zeichenpuffer
 
-    // Touch-Status für Visualisierungs-Bereich
+    /** @brief Touch-Status für den Visualisierungsbereich */
     enum class VisTouchState
     {
         IDLE,           ///< Kein Touch aktiv
@@ -472,8 +472,8 @@ private:
     uint16_t m_sampleCount[SAMPLE_BUFFER_COUNT] = {0, 0};    ///< Anzahl der Samples je Puffer
     uint32_t m_sampleRate[SAMPLE_BUFFER_COUNT] = {0, 0};    ///< Abtastrate in Hz, gemeinsam mit dem jeweiligen Sample-Puffer veröffentlicht
 
-    std::atomic<uint8_t> m_writeBufferIdx{0};  ///< Aktueller Schreib-Puffer-Index (0 oder 1). Nach dem Schreiben wird geswappt.
-    std::atomic<bool> m_readerActive{false};   ///< Lesemarkierung. setSampleData überspringt den Swap, wenn es die gesetzte Markierung sieht
+    std::atomic<uint8_t> m_writeBufferIdx{0};  ///< Aktueller Schreib-Puffer-Index (0 oder 1). Nach dem Schreiben werden die Puffer getauscht.
+    std::atomic<bool> m_readerActive{false};   ///< Lesemarkierung. setSampleData überspringt den Tausch, wenn es die gesetzte Markierung sieht
 
     // Zählt veröffentlichte Samplepuffer. Das Goniometer zeichnet seine Figur nur bei einer neuen Marke oder einer erzwungenen Initialisierung.
     std::atomic<uint32_t> m_sampleSeq{0};      ///< Fortlaufende Marke der Abtastwertübergaben
@@ -555,7 +555,7 @@ private:
     // Goniometer-Anzeige
     float m_gonioAmp = 1.0f;                                    ///< Auto-Gain Verstärkungsfaktor
     float m_gonioCorrPrev = 0.0f;                               ///< Vorheriger Korrelationswert (für Ballistik)
-    static constexpr uint8_t GONIO_PEAK_HISTORY_SIZE = 90;      ///< Größe des Peak-History-Buffers (~3 Sekunden bei 30fps)
+    static constexpr uint8_t GONIO_PEAK_HISTORY_SIZE = 90;      ///< Größe des Ringpuffers der Spitzenwerte, bei einem Eintrag je 33 ms rund 3 Sekunden
     float m_gonioPeakHistory[GONIO_PEAK_HISTORY_SIZE] = {0.0f}; ///< Ringpuffer für Peak-Werte
     uint8_t m_gonioPeakHistoryIdx = 0;                          ///< Aktueller Index im Ringpuffer
     float m_gonioSlidingMax = 0.0f;                             ///< Gleitendes Maximum über Peak-History
@@ -569,8 +569,8 @@ private:
     static constexpr float GONIO_PEAK_FALL_RATE = 80.0f;  ///< Peak-Abfallgeschwindigkeit in Pixel/Sekunde
 
     uint32_t m_lastGonioVUUpdate = 0; ///< Zeitstempel des letzten GonioVU-Updates
-    float m_gonioVUValL = 0.0f;       ///< Aktueller VU-Wert links (float für smooth interpolation)
-    float m_gonioVUValR = 0.0f;       ///< Aktueller VU-Wert rechts (float für smooth interpolation)
+    float m_gonioVUValL = 0.0f;       ///< Aktueller VU-Wert links, als Gleitkommawert für weiche Übergänge
+    float m_gonioVUValR = 0.0f;       ///< Aktueller VU-Wert rechts, als Gleitkommawert für weiche Übergänge
     float m_gonioVUPeakL = 0.0f;      ///< Aktueller Peak-Wert links
     float m_gonioVUPeakR = 0.0f;      ///< Aktueller Peak-Wert rechts
     uint32_t m_gonioVUPeakTimeL = 0;  ///< Zeitstempel des letzten Peak-Updates links

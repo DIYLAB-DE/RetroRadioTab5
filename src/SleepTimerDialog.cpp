@@ -208,7 +208,7 @@ void SleepTimerDialog::drawTimerButtons()
     int contentWidth = dialogW - 2 * UIConfig::PADDING;
     int btnW = (contentWidth - (UIConfig::MATRIX_COLS - 1) * UIConfig::BUTTON_SPACING) / UIConfig::MATRIX_COLS;
 
-    // Die Matrix sitzt über den Steuertasten und endet mit Abstand vor ihnen
+    // Die Matrix sitzt über den Steuer-Buttons und endet mit Abstand vor ihnen
     int controlButtonsHeight = UIConfig::BUTTON_HEIGHT + UIConfig::BUTTON_SPACING;
     int matrixHeight = UIConfig::MATRIX_ROWS * UIConfig::BUTTON_HEIGHT + (UIConfig::MATRIX_ROWS - 1) * UIConfig::BUTTON_SPACING;
     int startY = dialogY + dialogH - UIConfig::PADDING - controlButtonsHeight - matrixHeight - UIConfig::BUTTON_SPACING;
@@ -283,7 +283,7 @@ void SleepTimerDialog::drawControlButtons()
     }
     else
     {
-        // Ohne Countdown füllt die Abbruchtaste die ganze Breite
+        // Ohne Countdown füllt der Abbruch-Button die ganze Breite
         btnCancel.initButton(
             m_tft,
             dialogX + dialogW / 2,
@@ -322,7 +322,7 @@ void SleepTimerDialog::processTouchInput()
     }
     else if (touchState.isTouching)
     {
-        // Beim Loslassen gilt die zuletzt gedrückte Taste
+        // Beim Loslassen gilt der zuletzt gedrückte Button
         if (touchState.activeButton >= 0 && touchState.activeButton < buttonCount)
         {
             closeDialog(buttonValues[touchState.activeButton]);
@@ -413,4 +413,25 @@ void SleepTimerDialog::closeDialog(int result)
         callback = nullptr;
         cb(result);
     }
+}
+
+bool SleepTimerDialog::chooseOption(int index)
+{
+    if (state != Active || index < 0 || index >= buttonCount)
+        return false;
+    touchState = TouchState();
+    closeDialog(buttonValues[index]);
+    return true;
+}
+
+bool SleepTimerDialog::chooseCancel()
+{
+    if (state != Active)
+        return false;
+    touchState = TouchState();
+    const bool running = sleepTimerActive;
+    if (running)
+        cancelSleepTimer();
+    closeDialog(running ? -2 : -1);
+    return true;
 }

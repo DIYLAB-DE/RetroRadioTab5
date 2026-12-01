@@ -12,7 +12,7 @@ class AudioSliderTouch
 {
 public:
     static constexpr int COUNT = 4;          ///< Balance, Tiefen, Mitten und Höhen
-    static constexpr uint32_t HOLD_MS = 800; ///< Haltedauer bis zur Mittelstellung, wie im Original
+    static constexpr uint32_t HOLD_MS = 800; ///< Haltedauer bis zur Mittelstellung in ms, Original 800
 
     /** @brief Ergebnis einer Touchmeldung. */
     struct Target

@@ -12,7 +12,7 @@
  *
  * Kapselt Layout, Zeichnung und Treffertest. Die aufrufende Ansicht verarbeitet die Aktionszeichen. Das Widget speichert keine Eingabe und führt keine Rechnung aus.
  *
- * Layout des 4×4-Grids (content-relativ ab startY):
+ * Aufteilung des 4×4-Rasters (relativ zum Inhalt ab startY):
  *   Linke 3 Spalten × 4 Zeilen (normale Höhe):  7-9 / 4-6 / 1-3 / , 0 +/-
  *   Rechte Spalte (doppelte Höhe):               BS (Zeilen 0+1), C (Zeilen 2+3)
  *
@@ -23,8 +23,7 @@
  *   computeLayout() erhält die Breite und einen Y-Start relativ zum Inhalt. draw() addiert originX/originY, hitTest() erwartet Koordinaten relativ zu diesem Ursprung.
  *
  * Aktionszeichen für den Aufrufer:
- *   '0'-'9' = Ziffer, '.' = Dezimalpunkt (Beschriftung „,“), 'S' = Vorzeichen umschalten,
- *   'B' = Backspace, 'C' = Clear
+ *   '0'-'9' = Ziffer, '.' = Dezimalpunkt (Beschriftung „,“), 'S' = Vorzeichen umschalten, 'B' = Backspace, 'C' = alles löschen
  */
 class Numpad
 {
@@ -32,10 +31,10 @@ public:
     /** @brief Anzahl der Nummernpad-Tasten (12 normale + BS + C). */
     static constexpr int NUM_KEYS = 14;
 
-    /** @brief Anzahl Tastenzeilen im Grid. */
+    /** @brief Anzahl Tastenzeilen im Raster. */
     static constexpr int PAD_ROWS = 4;
 
-    /** @brief Anzahl Tastenspalten im Grid. */
+    /** @brief Anzahl Tastenspalten im Raster. */
     static constexpr int PAD_COLS = 4;
 
     /** @brief Abstand zwischen zwei Tasten in Pixeln (Original in SettingsTab5Layout::Security). */
@@ -51,7 +50,7 @@ public:
      */
     static constexpr int REQUIRED_H = PAD_ROWS * TARGET_BTN_H + (PAD_ROWS - 1) * BTN_GAP;
 
-    /** @brief Setzt alle Layout-Rects und internen Größen auf null. */
+    /** @brief Setzt alle Tastenrechtecke und internen Größen auf null. */
     void clearLayout();
 
     /**
@@ -75,12 +74,12 @@ public:
     void draw(UiCanvas *spr, int originX, int originY, int pressedKey) const;
 
     /**
-     * @brief Zeichnet eine einzelne Taste (für Tap-Feedback).
+     * @brief Zeichnet eine einzelne Taste (für die Druckrückmeldung).
      * @param spr        Ziel-Sprite
      * @param originX    Linke Kante des Inhaltsbereichs im Sprite
      * @param originY    Obere Kante des Inhaltsbereichs im Sprite
      * @param keyIdx     Tastenindex 0 bis NUM_KEYS-1
-     * @param pressed    true für Tap-Feedback (Rolle Ein.NumGedrueckt)
+     * @param pressed    true für die Druckrückmeldung (Rolle Ein.NumGedrueckt)
      *
      * Setzt voraus, dass ComfortaaBold24 bereits geladen ist.
      */
@@ -88,7 +87,7 @@ public:
                  int keyIdx, bool pressed) const;
 
     /**
-     * @brief Treffertest auf das Nummernpad (content-relativ).
+     * @brief Treffertest auf das Nummernpad (relativ zum Inhalt).
      * @param cx X-Koordinate relativ zum Inhaltsursprung (originX/originY)
      * @param cy Y-Koordinate relativ zum Inhaltsursprung
      * @return Tastenindex 0 bis NUM_KEYS-1 oder -1 bei keinem Treffer
@@ -105,7 +104,7 @@ public:
     static char keyAction(int keyIdx);
 
 private:
-    /** @brief Achsenparalleles Rechteck (content-relativ). */
+    /** @brief Achsenparalleles Rechteck (relativ zum Inhalt). */
     struct Rect
     {
         int x; ///< Linke Kante
@@ -120,7 +119,7 @@ private:
         DIGIT,     ///< Ziffern 0-9 und Dezimalzeichen
         ACTION,    ///< Vorzeichen (+/-)
         BACKSPACE, ///< Backspace-Taste (Vektorsymbol)
-        CLEAR      ///< Clear-Taste
+        CLEAR      ///< Taste zum Löschen der ganzen Eingabe
     };
 
     /** @brief Statische Beschreibung einer Nummernpad-Taste. */
@@ -135,13 +134,13 @@ private:
     static constexpr int BTN_TEXT_OY = SettingsTab5Layout::Security::PAD_TEXT_OY; ///< Vertikaler Versatz der Beschriftung in Pixeln, gleicht die Schriftmetrik aus
 
     /**
-     * @brief Tastendefinitionen des 4×4-Grids.
+     * @brief Tastendefinitionen des 4×4-Rasters.
      *
      * Indizes 0-11: linke 3 Spalten × 4 Zeilen mit normaler Höhe. Index 12: BS - rechte Spalte, Zeilen 0+1 (doppelt hoch). Index 13: C - rechte Spalte, Zeilen 2+3 (doppelt hoch).
      */
     static const KeyEntry KEYS[NUM_KEYS];
 
-    Rect m_keyRects[NUM_KEYS] = {}; ///< Tasten-Rechtecke (content-relativ, von computeLayout() befüllt)
+    Rect m_keyRects[NUM_KEYS] = {}; ///< Tasten-Rechtecke (relativ zum Inhalt, von computeLayout() befüllt)
     int m_btnW = 0;                 ///< Berechnete Tastenbreite in Pixeln
     int m_btnH = 0;                 ///< Berechnete Tastenhöhe in Pixeln (= TARGET_BTN_H nach computeLayout)
     int m_startY = 0;               ///< Y-Start des Nummernpads relativ zum Inhalt

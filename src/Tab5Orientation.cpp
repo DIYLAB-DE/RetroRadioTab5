@@ -29,7 +29,7 @@ bool Tab5Orientation::begin()
     m_ready = m_imu.begin(&m5::In_I2C) != m5::IMU_Base::imu_spec_none;
     if (m_ready)
         return true;
-    // Der Sensor fehlte schon über mehrere Warmstarts trotz Soft-Reset in begin() (Ursache offen). Die Logzeile hält Chip-ID (24 erwartet), Status und Fehlerregister des gescheiterten Starts fest.
+    // Der Sensor kann über Warmstarts trotz Soft-Reset in begin() ausbleiben. Die Logzeile hält Chip-ID (24 erwartet), Status und Fehlerregister des gescheiterten Starts fest.
     char chip[3], status[3], error[3];
     diagnosticRegister(Address, Frequency, m5::BMI270_Class::CHIP_ID_ADDR, chip);
     diagnosticRegister(Address, Frequency, m5::BMI270_Class::INTERNAL_STATUS_ADDR, status);

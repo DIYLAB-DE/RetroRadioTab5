@@ -5,7 +5,7 @@
 /**
  * @brief Native 1280x720-Geometrie des Radios ohne Skalierung.
  *
- * Abgeleitet aus dem Layout des Originals (800x480): Größen, Höhen und Schriften 1,5-fach (720/480), waagerechte Verteilung 1,6-fach (1280/800). Halbe Pixel werden aufgerundet. Visualizer, Uhren und Tasten liegen im rechts unten bündigen Bereich Visual. Der Visualizer rechnet dort mit seiner eigenen 1,5-fachen Geometrie (VisualizerGeometry).
+ * Abgeleitet aus dem Layout des Originals (800x480): Größen, Höhen und Schriften 1,5-fach (720/480), waagerechte Verteilung 1,6-fach (1280/800). Halbe Pixel werden aufgerundet. Visualizer, Uhren und Buttons liegen im rechts unten bündigen Bereich Visual. Der Visualizer rechnet dort mit seiner eigenen 1,5-fachen Geometrie (VisualizerGeometry).
  */
 namespace RadioTab5Layout
 {
@@ -129,7 +129,7 @@ namespace RadioTab5Layout
         constexpr int HOLD_TOLERANCE = 9;  ///< Weg, den der Finger beim Halten auf dem Knopf wandern darf, Original 6
     }
 
-    /** @brief Rechter unterer Bereich für Visualizer, Uhren und Tasten: Originalbereich 341..800 x 354..480 1,5-fach, rechts unten bündig. */
+    /** @brief Rechter unterer Bereich für Visualizer, Uhren und Buttons: Originalbereich 341..800 x 354..480 1,5-fach, rechts unten bündig. */
     namespace Visual
     {
         constexpr int W = 689;          ///< Original 459
@@ -138,7 +138,7 @@ namespace RadioTab5Layout
         constexpr int Y = HEIGHT - H;   ///< 531, Original 354
     }
 
-    /** @brief Fünf Bedientasten rechts unten, gleich breit mit gleichen Abständen, rechte Taste am Rand. */
+    /** @brief Fünf Buttons rechts unten, gleich breit mit gleichen Abständen, rechter Button am Rand. */
     namespace Buttons
     {
         constexpr int Y = 653;                 ///< Original 435

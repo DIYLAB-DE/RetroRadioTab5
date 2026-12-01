@@ -508,7 +508,7 @@ void MainScreen::drawDial(lgfx::LGFX_Sprite *buffer, int centerX, int centerY, f
         m_labelDst.pushRotateZoomWithAA(buffer, roundf(dstPos.first), roundf(dstPos.second), DST_ANGLE + 90.0f, 1.0f, 1.0f, labelKey);
     }
 
-    // WiFi-Signalbalken
+    // WLAN-Signalbalken
     const int yBottom = drawSignalBars(buffer, centerX, centerY, radius);
 
     // SSID + IP unter den Balken anzeigen
@@ -528,7 +528,7 @@ void MainScreen::drawDial(lgfx::LGFX_Sprite *buffer, int centerX, int centerY, f
         fitText(*buffer, truncated, sizeof(truncated), maxTextW);
         buffer->drawString(truncated, centerX, ssidY);
 
-        // IP-Adresse direkt unter SSID (gleiche Font, gleiches Datum, eigene Farbe)
+        // IP-Adresse direkt unter der SSID, gleiches Datum, kleine Schrift und eigene Farbe
         const auto &ip = m_status.ipv4;
         if (m_status.ipv4Valid)
         {
@@ -753,7 +753,7 @@ MainScreen::Box MainScreen::handBox(float angle, float back, float length, float
 
 void MainScreen::renderLabelCaches()
 {
-    // Der Grund der Beschriftungen ist Gem.Grund, drawAnalogClock nimmt ihn als Transparenzschlüssel.
+    // Der Grund der Beschriftungen ist Gem.Grund, drawDial nimmt ihn als Transparenzschlüssel.
     const uint16_t ground = farbe(Rolle::GemGrund), textColor = farbe(Rolle::MainStatusText);
     for (auto *label : {&m_labelNtp, &m_labelDst})
     {

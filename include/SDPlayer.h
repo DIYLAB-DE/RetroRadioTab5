@@ -2,6 +2,7 @@
 #define SD_PLAYER_H
 
 #include "AudioSliderTouch.h"
+#include "KnobGlide.h"
 #include "FileExplorer.h"
 #include "SleepTimerDialog.h"
 #include "SettingsDialogs.h"
@@ -202,6 +203,53 @@ public:
         return m_count;
     }
 
+    /** @brief Button für Bedienwege ohne Touch. */
+    enum class Key : uint8_t
+    {
+        Previous,    ///< Vorheriger Titel
+        PlayPause,   ///< Wiedergabe starten, anhalten oder fortsetzen
+        Stop,        ///< Wiedergabe beenden
+        Next,        ///< Nächster Titel
+        Folder,      ///< Dateidialog öffnen, im offenen Dateidialog die Auswahl übernehmen
+        FolderCancel ///< Dateidialog ohne Übernahme schließen
+    };
+    /** @brief Löst einen Button wie ein kurzer Tipp aus, ohne dessen Haltefunktionen. Hinter einem Dialog wirken nur Folder und FolderCancel. @param key Button. @param now Monotone Millisekunden. */
+    void press(Key key, uint32_t now);
+    /** @brief Bewegt die Markierung für Bedienwege ohne Touch: im offenen Dateidialog durch dessen Zeilen, sonst durch die Playlist, beginnend beim gewählten Titel. Hinter einem anderen Dialog wirkungslos. Ohne weitere Bewegung verschwindet die Markierung der Playlist nach zehn Sekunden. @param steps Zeilen vor (positiv) oder zurück. */
+    void moveCursor(int steps);
+    /** @brief Löst die markierte Zeile aus: In der Playlist startet der Titel, im Dateidialog öffnet sich der Ordner oder die Datei wird an- oder abgewählt. @param held Im Dateidialog wählt true auch einen Ordner an oder ab, statt ihn zu öffnen. */
+    void confirmCursor(bool held);
+
+    /** @brief Meldet den offenen Dateidialog. */
+    bool folderOpen() const
+    {
+        return m_explorer.active();
+    }
+
+    /** @brief Meldet den Zustand des aktuellen Titels. */
+    SdPlaybackStatus::State playbackState() const
+    {
+        return m_playback.state;
+    }
+
+    /** @brief Öffnet den Sleep-Timer wie das gehaltene Haus. Hinter einem Dialog und bei aufliegendem Finger wirkungslos. @param now Monotone Millisekunden. */
+    void openSleepTimer(uint32_t now);
+
+    /** @brief Meldet den offenen Sleep-Timer-Dialog. */
+    bool sleepDialogOpen() const
+    {
+        return m_sleep.isActive();
+    }
+
+    /** @brief Meldet einen laufenden Sleep-Countdown. */
+    bool sleepTimerRunning() const
+    {
+        return m_sleep.isTimerActive();
+    }
+
+    /** @brief Wählt im offenen Sleep-Timer für Bedienwege ohne Touch, mit derselben Wirkung wie der Tipp auf den Button. @param choice 1..5 wählt die Zeit in der Reihenfolge der Buttons, 0 das Haus, negativ bricht ab und stoppt dabei einen laufenden Countdown. */
+    void chooseSleep(int choice);
+
     /** @brief Gibt eine kurzlebige nur lesbare Playlistansicht zurück. @param index Index. @return Zeiger bis nächster Playliständerung, nullptr bei ungültigem Index. */
     const Track *track(size_t index) const
     {
@@ -257,7 +305,7 @@ private:
         Metadata = 8,  ///< Metadatenzeile
         Progress = 16, ///< Fortschritt
         List = 32,     ///< Playlist
-        Controls = 64, ///< Tastenleiste, Knopf und Regler
+        Controls = 64, ///< Buttonleiste, Knopf und Regler
         Scroll = 128,  ///< Nur die Liste ist verschoben
         All = 255,     ///< Alles
         Knob = 256,    ///< Nur der Lautstärkeknopf (in Controls enthalten)
@@ -269,6 +317,7 @@ private:
     {
         int x, y, w, h;
 
+        /** @brief Prüft, ob der Punkt im Rechteck liegt, rechte und untere Kante ausgenommen. */
         bool contains(int px, int py) const
         {
             return px >= x && py >= y && px < x + w && py < y + h;
@@ -293,6 +342,10 @@ private:
     void resetTrack();
     /** @brief Führt den aktuellen Listeneintrag in den sichtbaren Ausschnitt. */
     void revealSelected();
+    /** @brief Führt die markierte Zeile in den sichtbaren Ausschnitt. */
+    void revealCursor();
+    /** @brief Entfernt die Markierung der Playlist. */
+    void clearCursor();
     /** @brief Prüft die aktuelle Seekfähigkeit einschließlich ausstehender Befehle. */
     bool canSeek() const;
     /** @brief Liefert Rechteck und aktuelle Freigabe eines Bedienelements. */
@@ -333,10 +386,12 @@ private:
     SdServiceStatus m_services;                      ///< Letzter Dienst- und Kartenzustand
     SdPlaybackStatus m_playback;                     ///< Zustand des aktuellen Titels, bei Titelwechsel zurückgesetzt
     Track *m_tracks = nullptr;                       ///< Playlist mit MaxTracks Einträgen
+    int m_cursor = -1;                               ///< Mit moveCursor() markierte Zeile der Playlist, -1 ohne
+    uint32_t m_cursorTime = 0;                       ///< Zeit der letzten Bewegung der Markierung in ms
     size_t m_count = 0, m_selected = 0;              ///< Zahl der Einträge, gewählter Eintrag
     uint32_t m_nextTrackId = 0, m_sequence = 0, m_playbackId = 0, m_confirmedId = 0, m_terminalId = 0, m_pending = 0; ///< Zuletzt vergebene Titelkennung. Auftragszähler. Kennung des gestarteten Titels (0 = keiner). Kennung, deren Datei die Zentrale bestätigt hat. Kennung, deren Ende oder Fehler schon verarbeitet ist. Auftrag, dessen Bestätigung aussteht
     SdPlayerAction::Type m_pendingType = SdPlayerAction::Type::Stop; ///< Art des ausstehenden Auftrags
-    RepeatMode m_repeat = RepeatMode::Off;           ///< Wiederholung, über die Play-Taste gewählt
+    RepeatMode m_repeat = RepeatMode::Off;           ///< Wiederholung, über den Play-Button gewählt
     uint32_t m_serviceRevision = 0, m_audioRevision = 0, m_coverRevision = 0; ///< Zuletzt übernommene Revisionen von Dienst-, Audio- und Coverstand
     char m_coverFolder[256]{};      ///< Ordner samt Schrägstrich, dessen folder.jpg das gezeigte Cover ist, leer bei anderem Cover
     uint32_t m_coverFolderMedia = 0; ///< Karte, zu der m_coverFolder gehört
@@ -346,9 +401,7 @@ private:
     SdPlayerKey m_message = SdPlayerKey::Ready, m_coverMessage = SdPlayerKey::NoCover; ///< Statustext der Kopfzeile, Platzhaltertext des Covers
     LangIndex m_language = LangIndex::DE;            ///< Sprache der Anzeige
     uint16_t m_dirty = All;                          ///< Zu zeichnende Bereiche als Dirty-Bits
-    UiCanvas m_line, m_cover;                        ///< Zeilenpuffer der Tasten, Cover
-    lgfx::PointerWrapper m_fontData, m_smallData;    ///< Daten der großen und kleinen Schrift
-    lgfx::VLWfont m_font, m_small;                   ///< Große und kleine Schrift
+    UiCanvas m_cover;                                ///< Cover
     Hit m_hit = Hit::None;                           ///< Bedienelement des laufenden Kontakts
     int m_pressRow = -1, m_pressY = 0, m_scroll = 0, m_pressScroll = 0; ///< Playlistzeile unter dem Finger. Berührpunkt Y. Scrollversatz in Pixeln. Dessen Wert beim Aufsetzen
     int m_pressX = 0, m_lastTouchY = 0;              ///< Berührpunkt X, zuletzt gemeldetes Y
@@ -359,8 +412,9 @@ private:
     void updateScrollPhysics(uint32_t now);
     /** @brief Aktualisiert nur den mit drei Sekunden Periodendauer pulsierenden Pauseknopf. */
     void drawPause();
-    bool m_cancelled = false, m_dragged = false, m_held = false; ///< Kontakt verworfen. Finger hat die Wischschwelle überschritten. Taste wurde gehalten: Vor- oder Rücklauf wiederholt oder Schlaftimer über das Haus geöffnet
+    bool m_cancelled = false, m_dragged = false, m_held = false; ///< Kontakt verworfen. Finger hat die Wischschwelle überschritten. Button wurde gehalten: Vor- oder Rücklauf wiederholt oder Schlaftimer über das Haus geöffnet
     AudioSliderTouch m_trackTouch; ///< Ziehen, Tippen und Haltegeste an Balance und Klangreglern
+    KnobGlide m_knobGlide;         ///< Führt die Markierung des Lautstärkeknopfs gleitend nach, wenn sich die Lautstärke ohne Finger ändert
     uint32_t m_pressTime = 0, m_lastSeek = 0, m_seekTarget = 0, m_now = 0; ///< Zeiten in ms: Aufsetzen, letztes Spulen. Zielposition in Sekunden, letzte update-Zeit
     // Maße nativ aus SdPlayerTab5Layout, Originalwerte stehen dort.
     static constexpr int PLAYLIST_W = SdPlayerTab5Layout::Playlist::W;     ///< Breite der Playlist
@@ -380,7 +434,7 @@ private:
     UiCanvas *m_tft = &m_scene;                      ///< Zeichenziel der gemeinsamen Zeichner
     UiCanvas m_cassette, m_wrap, m_dorn, m_windows[8], m_grounds[8], m_labels[8], m_knob, m_sliders, m_playlist, m_meta, m_details, m_progress, m_digitalClock, m_analogClock; ///< Sprites: Kassettenkörper, Bandwickel, Dorn. Je Design Bandfenster, Fensterhintergrund und Etikett. Drehknopf, Regler, Playlist (Ringpuffer), Metadaten, Details, Fortschritt, Digital- und Analoguhr
     UiCanvas *m_sprCassette = &m_cassette, *m_sprWrap = &m_wrap, *m_sprDorn = &m_dorn, *m_sprWin = nullptr, *m_sprWinGround = nullptr, *m_sprTapeLabel = nullptr, *m_sprCover = &m_cover, *m_sprPlaylist = &m_playlist, *m_sprRetroKnob = &m_knob, *m_sprRetroTracks = &m_sliders, *m_sprMeta = &m_meta; ///< Zeiger auf die Sprites der Zeichner. Bandfenster, Fensterhintergrund und Etikett zeigen auf die Sprites des gewählten Designs (applyCassetteDesign)
-    UiButton m_buttons[9];                           ///< Tasten in der Reihenfolge Previous, Play, Pause, Stop, Next, Browse, Clear, Reset, Power
+    UiButton m_buttons[9];                           ///< Buttons in der Reihenfolge Previous, Play, Pause, Stop, Next, Browse, Clear, Reset, Power
     SettingsMessageBox m_messageBox;                 ///< Bestätigung zum Leeren und Zurücksetzen
     SleepTimerDialog m_sleep{&m_scene};              ///< Schlaftimer
     SdPlaybackStatus m_state;                        ///< Letzter Audiostand, unabhängig vom Titel. Liefert Lautstärke, Balance, Klang und Uhrzeit

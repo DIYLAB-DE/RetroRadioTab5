@@ -2,13 +2,15 @@
 
 [RetroRadioTab5](../README.md) > [Dokumentation](../README.md#dokumentation) > Bluetooth-Sender
 
-Das Tab5 funkt WLAN über seinen ESP32-C6. Dieser Chip kann nur Bluetooth LE, Kopfhörer und Lautsprecher brauchen für Musik aber klassisches Bluetooth mit dem Audioprofil A2DP. Deshalb übernimmt ein kleiner externer ESP32 diese Aufgabe: ein **M5Stamp Pico** aus dem Stamp Pico DIY Kit. Das Tab5 liefert ihm den Ton über I2S und steuert ihn über eine serielle Leitung, beides über den M5-Bus auf der Rückseite. Bedient wird alles am Tab5 unter **Einstellungen -> Bluetooth** und **Einstellungen -> UKW**.
+Das Tab5 funkt WLAN über seinen ESP32-C6. Dieser Chip kann nur Bluetooth LE, Kopfhörer und Lautsprecher brauchen für Musik aber klassisches Bluetooth mit dem Audioprofil A2DP. Deshalb übernimmt ein kleiner externer ESP32 diese Aufgabe: ein **M5Stamp Pico** aus dem Stamp Pico DIY Kit. Das Tab5 liefert ihm den Ton über I2S und steuert ihn über eine serielle Leitung, beides über den M5-Bus auf der Rückseite. Bedient wird alles am Tab5 unter **Einstellungen -> Bluetooth** und **Einstellungen -> UKW/AM**.
 
 Der Pico kann drei Dinge, die sich frei kombinieren lassen. Wann welcher Ausgang wie laut spielt, zeigt die Übersicht unter [Welcher Ausgang wie laut spielt](#welcher-ausgang-wie-laut-spielt).
 
 - **Bluetooth:** Ton an einen Bluetooth-Kopfhörer oder -Lautsprecher, die Lautstärke regelt der Drehknopf des Tab5.
 - **Optischer Ausgang:** ein TOSLINK-Sender am Pico gibt den Ton als S/PDIF an eine Anlage weiter.
 - **UKW-Modulator:** eine kleine Senderbaugruppe mit einem Chip der Reihe QN8006/QN8007 sendet den Ton an Radios im Haus, je nach Chip samt RDS-Text ([welche Chips gehen](#welche-chips-gehen)).
+
+Für eigene Erweiterungsplatinen stellt das Tab5 außerdem einen [AM-Sender für Mittelwelle](#am-sender-für-mittelwelle) ein. Seine Steuerleitungen hängen nicht am Pico, sondern direkt am M5-Bus.
 
 Ohne Pico läuft RetroRadioTab5 ganz normal, die beiden Einstellungsseiten zeigen dann **nicht verfügbar** beziehungsweise **nicht angeschlossen**.
 
@@ -23,6 +25,8 @@ Ohne Pico läuft RetroRadioTab5 ganz normal, die beiden Einstellungsseiten zeige
 | Bluetooth-Lautsprecher statt Kopfhörer | Nicht geprüft |
 | Optischer Ausgang | Der Pico sendet am Ausgang, an einem Empfänger ist der Ton noch nicht geprüft |
 | UKW-Modulator | Am Gerät geprüft mit QN8007 (Ton, RDS mit Sendername und Uhrzeit) und mit QN8007L (Ton, ohne RDS). QN8006 und QN8006L sind nach Datenblatt eingebaut und noch an keinem Chip geprüft. Die Reichweite ist nicht gemessen |
+| Mastertakt an Kontakt 9 für einen eigenen DAC | Der Takt liegt am Kontakt an, an einem DAC ist er noch nicht geprüft |
+| AM-Sender für Mittelwelle | Das Tab5 schaltet die drei Leitungen und behält die Einstellung über einen Neustart, an einem Chip AD9838 ist er noch nicht geprüft |
 | Pico flashen | Unter Linux geprüft, Windows und macOS nicht |
 
 ## Bauteile
@@ -56,6 +60,8 @@ Der Plan steht auch als [PDF im Format A4 quer zum Herunterladen](hardware/plän
 | Rot, mit Jumper | 28 | 5V | 5V, lange Reihe, vorletzter Kontakt | Versorgung des Pico |
 
 Der **TOSLINK-Sender** bekommt seine Daten von G26 des Pico und seine Versorgung von 3V3 und GND des Pico. Die **UKW-Baugruppe** hört an ihrem Eingang J2 die drei I2S-Leitungen parallel zum Pico mit (BCK an G18, WCK an G19, DAT an G21). Ihre Steuerleitungen kommen an die Lötpunkte auf der Unterseite des Pico: SDA an G32, SCL an G33, VCC an 5V und GND an GND.
+
+**Mastertakt für einen eigenen DAC:** An Kontakt 9 (G19) gibt das Tab5 zusätzlich den Mastertakt des Tonstroms aus, mit dem 256-Fachen der Abtastrate, also 11,2896 MHz bei 44,1 kHz und 12,288 MHz bei 48 kHz, mit 3,3-V-Pegel. Damit lässt sich auf einer eigenen Erweiterungsplatine ein DAC anschließen, der einen Mastertakt braucht. Der Takt hängt fest am Bittakt und an der Wortauswahl, folgt der Abtastrate der Quelle und liegt wie die drei I2S-Leitungen nur an, solange das Tab5 den Pico erkannt hat. Für den Aufbau nach dem Plan oben bleibt Kontakt 9 frei.
 
 > **Diese Kontakte bleiben frei:** Kontakt 12 (3V3, die Hauptversorgung des Tab5), Kontakt 6 (Reset) sowie 25, 27, 29 (HVIN) und 30 (BAT). Steckt ein Akku im Tab5, können HVIN und BAT auch im ausgeschalteten Zustand Spannung führen. Berühre sie nie, auch nicht mit einer Messspitze.
 
@@ -127,9 +133,9 @@ Die optische Abtastrate folgt der Quelle, meist 44,1 oder 48 kHz. Niedrigere Rat
 
 Mit der UKW-Baugruppe sendet der Pico den Ton auf einer UKW-Frequenz. Mit einem Chip mit RDS zeigen Radios im Haus dazu den Sendernamen und den laufenden Titel, beim SD-Player in der Form Interpret - Titel. Ab Pico-Firmware 5.6 sendet er auch die Uhrzeit des Tab5 mit, Radios mit Uhr stellen sie danach, oft erst nach einigen Minuten.
 
-[![Einstellungsseite UKW](bilder/bedienung/einstellungen-ukw-klein.png)](bilder/bedienung/einstellungen-ukw.png)
+[![Einstellungsseite UKW/AM](bilder/bedienung/einstellungen-ukw-klein.png)](bilder/bedienung/einstellungen-ukw.png)
 
-Auf der Seite **Einstellungen -> UKW** schaltest Du den **UKW-Sender** mit seinem Schalter ein. **Frequenz** reicht von 87,5 bis 108,0 MHz in Schritten von 0,1 MHz. Hältst Du **-** oder **+** fest, läuft die Frequenz von selbst weiter, erst langsam und nach zwei Sekunden schnell. Ein Tipp auf den Wert öffnet die Tastatur. Wähle eine freie Frequenz, auf der kein anderer Sender zu hören ist. **Leistung** reicht von Stufe 0 bis 15. Ab Werk sind der Sender aus, 87,5 MHz und Stufe 0 eingestellt. Alle Änderungen wirken sofort, **speichern** behält sie über einen Neustart. Das Feld **Modulator** zeigt, welcher Chip erkannt wurde und ob er RDS kann.
+Auf der Seite **Einstellungen -> UKW/AM** schaltest Du oben den **UKW-Sender** mit seinem Schalter ein. **Frequenz** reicht von 87,5 bis 108,0 MHz in Schritten von 0,1 MHz. Hältst Du **-** oder **+** fest, läuft die Frequenz von selbst weiter, erst langsam und nach zwei Sekunden schnell. Ein Tipp auf den Wert öffnet die Tastatur. Wähle eine freie Frequenz, auf der kein anderer Sender zu hören ist. **Leistung** reicht von Stufe 0 bis 15. Ab Werk sind der Sender aus, 87,5 MHz und Stufe 0 eingestellt. Alle Änderungen wirken sofort, **speichern** behält sie über einen Neustart. Die Zeile **Modulator** unter der Leistung zeigt, welcher Chip erkannt wurde und ob er RDS kann.
 
 Die Zeile unter dem Namen zeigt den Zustand, etwa **sendet auf 101,3 MHz**. Steht dort **stumm**, ist das Tab5 stumm geschaltet oder die Abtastrate der Quelle passt nicht: Der Chip nimmt nur 32, 40, 44,1 und 48 kHz an. Der Sender bekommt wie der optische Ausgang immer den vollen Pegel, unabhängig vom Drehknopf. Die Lautstärke stellst Du am Radio ein. Der Lautsprecher des Tab5 kann dabei leise mitspielen oder unter **Einstellungen -> Klang -> Lautsprecher** abgeschaltet sein. Alle Fälle stehen unter [Welcher Ausgang wie laut spielt](#welcher-ausgang-wie-laut-spielt).
 
@@ -144,9 +150,30 @@ Der Pico erkennt den Chip der Baugruppe beim Start selbst. Einzustellen ist nich
 | QN8007L | nein | 5.4 | am Gerät |
 | QN8006L | nein | 5.7 | nur nach Datenblatt |
 
-Die Chips ohne RDS senden den Ton genauso, das Radio zeigt dann nur die Frequenz. Maßgeblich ist, als was sich der Chip selbst meldet, nicht der Aufdruck: Eine Baugruppe mit dem Aufdruck 8006 meldete sich im Test als QN8007L. Die Seite **Einstellungen -> UKW** zeigt den erkannten Chip im Feld **Modulator**. Andere Chips steuert der Pico nicht an, die Seite zeigt dann **nicht angeschlossen**. Für QN8006 und QN8006L muss auf dem Pico mindestens die Firmware 5.7 laufen ([Pico flashen](#pico-flashen)).
+Die Chips ohne RDS senden den Ton genauso, das Radio zeigt dann nur die Frequenz. Maßgeblich ist, als was sich der Chip selbst meldet, nicht der Aufdruck: Eine Baugruppe mit dem Aufdruck 8006 meldete sich im Test als QN8007L. Die Seite **Einstellungen -> UKW/AM** zeigt den erkannten Chip in der Zeile **Modulator**. Andere Chips steuert der Pico nicht an, die Seite zeigt dann **nicht angeschlossen**. Für QN8006 und QN8006L muss auf dem Pico mindestens die Firmware 5.7 laufen ([Pico flashen](#pico-flashen)).
 
 > **Reichweite und Vorschriften:** Die Baugruppe ist für wenige Meter gedacht. Halte die Leistung so klein wie möglich und beachte die gesetzlichen Grenzen für den Betrieb von UKW-Sendern in Deinem Land.
+
+## AM-Sender für Mittelwelle
+
+Für alte Radios ohne UKW stellt das Tab5 einen AM-Sender für Mittelwelle ein. Er sitzt auf einer eigenen Erweiterungsplatine am M5-Bus. Den Träger erzeugt dort ein DDS-Chip **AD9838** mit einem Oszillator von 16 MHz, das Tab5 sagt ihm über drei Leitungen, auf welcher Frequenz er senden soll. Eine fertige Platine oder eine Bezugsquelle gibt es derzeit nicht.
+
+| M5-Bus-Kontakt | Tab5 | Chip | Signal |
+| --- | --- | --- | --- |
+| 8 | G45 | FSYNC | wählt den Chip für ein Datenwort an |
+| 10 | G52 | SCLK | Takt |
+| 22 | G48 | SDATA | Daten |
+
+Die drei Leitungen arbeiten mit 3,3 V, der Chip sollte deshalb ebenfalls mit 3,3 V laufen. Den Ton bekommt die Platine über die drei I2S-Leitungen und den Mastertakt an Kontakt 9 ([Verdrahtung](#verdrahtung)), dafür braucht sie einen eigenen DAC. Ton und Mastertakt liegen nur an, solange das Tab5 den Pico erkannt hat.
+
+Auf der Seite **Einstellungen -> UKW/AM** schaltest Du unten den **AM-Sender (Mittelwelle)** mit seinem Schalter ein. **Frequenz** reicht von 531 bis 1602 kHz. **-** und **+** gehen zum nächsten Kanal im 9-kHz-Raster und laufen beim Festhalten von selbst weiter. Ein Tipp auf den Wert öffnet die Tastatur, dort gehen auch Frequenzen zwischen den Kanälen. Ab Werk ist der Sender aus und auf 531 kHz eingestellt. Alle Änderungen wirken sofort, **speichern** behält sie über einen Neustart.
+
+- **Keine Erkennung:** Der Chip antwortet nicht, das Tab5 kann deshalb nicht anzeigen, ob er angeschlossen ist. Die Zeile unter dem Namen zeigt, was eingestellt ist, etwa **eingestellt auf 999 kHz**.
+- **Einmal einschalten und speichern:** Solange der AM-Sender nie eingeschaltet und gespeichert wurde, fasst das Tab5 die drei Kontakte nicht an, und der Chip bleibt nach dem Einschalten uneingestellt. Hast Du die Platine, schalte den AM-Sender deshalb einmal ein und tippe **speichern**. Danach stellt das Tab5 den Chip bei jedem Start ein und hält ihn auch im Zustand **aus** stumm.
+- **Lautstärke:** Der Ton geht wie beim optischen Ausgang immer mit vollem Pegel zur Platine. Wie stark er den Träger moduliert, legt die Platine fest.
+- **Oszillator:** Das Tab5 rechnet mit 16 MHz. Mit einem anderen Oszillator stimmt die Frequenz nicht.
+
+> **Vorschriften:** Beachte die gesetzlichen Bestimmungen für den Betrieb von Sendern in Deinem Land.
 
 ## Welcher Ausgang wie laut spielt
 

@@ -13,8 +13,7 @@ struct Station;
 /**
  * @brief Favoriteneintrag mit Stationsreferenz
  *
- * @note Speichert nur den Zeiger auf den Stationsnamen, keine Kopie.
- *       Die Quelldaten müssen für die Dialogdauer gültig bleiben.
+ * @note Speichert nur den Zeiger auf den Stationsnamen, keine Kopie. Die Quelldaten müssen für die Dialogdauer gültig bleiben.
  */
 struct PresetEntry
 {
@@ -25,7 +24,7 @@ struct PresetEntry
 /**
  * @brief Modaler Dialog zur Auswahl von Favoriten
  *
- * Zeigt bis zu 10 Favoriten in zwei Spalten à fünf Tasten. Die Auswahl erfolgt per Touch, den die Zentrale über RadioDialogCanvas zuteilt, mit visueller Rückmeldung, update() läuft im Oberflächentask.
+ * Zeigt bis zu 10 Favoriten in zwei Spalten à fünf Buttons. Die Auswahl erfolgt per Touch, den die Zentrale über RadioDialogCanvas zuteilt, mit visueller Rückmeldung, update() läuft im Oberflächentask.
  */
 class RadioPresetDialog
 {
@@ -70,10 +69,8 @@ public:
      * @param stations Array mit count Stationen, bei count > 0 nicht nullptr
      * @param count Anzahl der Stationen im Array
      *
-     * @note Die Stationsnamen werden nur als Zeiger gespeichert, nicht kopiert.
-     *       Die Stationsdaten müssen für die gesamte Dialogdauer gültig bleiben.
-     * @note Erfordert gültige Dialoggrenzen (setBounds mit w,h > 0).
-     *       Bei ungültigen Grenzen wird nicht gestartet.
+     * @note Die Stationsnamen werden nur als Zeiger gespeichert, nicht kopiert. Die Stationsdaten müssen für die gesamte Dialogdauer gültig bleiben.
+     * @note Erfordert gültige Dialoggrenzen (setBounds mit w,h > 0). Bei ungültigen Grenzen wird nicht gestartet.
      * @note Es werden nur die ersten MAX_PRESETS Favoriten angezeigt.
      */
     void start(Station *stations, int count);
@@ -104,6 +101,19 @@ public:
         touchState = TouchState();
     }
 
+    /**
+     * @brief Bewegt die Markierung durch die Favoriten, für Bedienwege ohne Touch, und startet die Frist des Dialogs neu
+     * @param steps Buttons vor (positiv) oder zurück, an den Enden bleibt die Markierung stehen. Die erste Bewegung setzt sie auf den ersten oder letzten Favoriten
+     *
+     * Die Markierung sieht aus wie ein gedrückter Button. Bei aufliegendem Finger wirkungslos, der nächste Kontakt entfernt sie.
+     */
+    void moveCursor(int steps);
+
+    /**
+     * @brief Wählt den markierten Favoriten, als wäre sein Button losgelassen worden. Ohne Markierung schließt der Dialog wie mit Abbruch
+     */
+    void confirmCursor();
+
 private:
     /**
      * @brief Layoutmaße für 1280x720 (Originalwerte bei 800x480 jeweils angegeben)
@@ -120,7 +130,7 @@ private:
         static constexpr int CONTENT_START_Y = 105; ///< Original 70
         static constexpr int EMPTY_HINT_Y = 120;    ///< Hinweis ohne Favoriten unter CONTENT_START_Y, Original 80
 
-        // Tasten
+        // Buttons
         static constexpr int BUTTON_HEIGHT = 68;        ///< Original 45
         static constexpr int BUTTON_SPACING = 22;       ///< Original 15, abgerundet von 22,5, damit das Raster 68 + 22 = 90 genau 1,5 x 60 bleibt
         static constexpr int CANCEL_BUTTON_HEIGHT = 68; ///< Original 45
@@ -129,7 +139,7 @@ private:
         static constexpr int BUTTON_BORDER_PRESSED = 3; ///< Original 2
         static constexpr int BUTTON_INSET = 8;          ///< Abstand Zahlenkreis zur Kante, Original 5
         static constexpr int BUTTON_ICON_GAP = 15;      ///< Abstand Zahlenkreis zum Namen, Original 10
-        static constexpr int BUTTONS_PER_COLUMN = 5;    ///< Tasten je Spalte
+        static constexpr int BUTTONS_PER_COLUMN = 5;    ///< Buttons je Spalte
     };
 
     /**
@@ -142,8 +152,8 @@ private:
     };
 
     RadioDialogCanvas *m_tft; ///< Geliehene Zeichenfläche, kein Hardwarebesitz
-    UiButton presetButtons[MAX_PRESETS]; ///< Favoritentasten
-    UiButton btnCancel;                  ///< Abbruchtaste
+    UiButton presetButtons[MAX_PRESETS]; ///< Favoriten-Buttons
+    UiButton btnCancel;                  ///< Abbruch-Button
 
     PresetEntry presetEntries[MAX_PRESETS]; ///< Angezeigte Favoriten
     int presetCount = 0;                    ///< Anzahl in presetEntries
@@ -156,6 +166,7 @@ private:
     int dialogH = 0; ///< Höhe
 
     State state = Inactive;                    ///< Zustand des Dialogs
+    int cursor = -1;                           ///< Mit moveCursor() markierter Favorit, -1 ohne
     int selectedIndex = -1;                    ///< Zuletzt gewählter Senderindex, -1 bei Abbruch oder ohne Auswahl
     std::function<void(int)> callback = nullptr; ///< Rückruf beim Beenden
 
@@ -168,7 +179,7 @@ private:
     struct TouchState
     {
         bool isTouching = false; ///< Kontakt liegt an
-        int activeButton = -1;   ///< -1 keine Taste, 0..9 Favorit, 99 Abbruch
+        int activeButton = -1;   ///< -1 kein Button, 0..9 Favorit, 99 Abbruch
     } touchState;
 
     /**
@@ -197,12 +208,12 @@ private:
     void drawPresetButtons();
 
     /**
-     * @brief Zeichnet die Abbruchtaste
+     * @brief Zeichnet den Abbruch-Button
      */
     void drawCancelButton();
 
     /**
-     * @brief Verarbeitet Touch-Eingaben, die Aktion gilt beim Loslassen auf der gedrückten Taste
+     * @brief Verarbeitet Touch-Eingaben, die Aktion gilt beim Loslassen auf dem gedrückten Button
      *
      * Setzt bei Touch-Aktivität den Timeout-Timer zurück (Keep-alive).
      */
@@ -216,14 +227,14 @@ private:
     void checkTimeout();
 
     /**
-     * @brief Findet die Taste an einer Touchposition
+     * @brief Findet den Button an einer Touchposition
      * @return Presetindex 0..presetCount-1, 99 für Abbruch oder -1
      */
     int findButtonAtPosition(int x, int y);
 
     /**
-     * @brief Aktualisiert die Hervorhebung der gedrückten Taste
-     * @param newActiveButton Index der neu aktiven Taste (0..9, 99 Abbruch, -1 keine)
+     * @brief Aktualisiert die Hervorhebung des gedrückten Buttons
+     * @param newActiveButton Index des neu aktiven Buttons (0..9, 99 Abbruch, -1 keiner)
      *
      * Zeichnet nur die tatsächlich geänderten Buttons neu (max. 2), nicht alle. Nutzt touchState.activeButton als vorherigen Zustand.
      */

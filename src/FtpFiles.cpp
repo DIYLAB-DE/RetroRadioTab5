@@ -12,7 +12,6 @@ namespace
     using Status = FtpProtocol::Status;
 }
 
-/** @brief Kartenzustand des FTP-Dienstes im Dienstworker. */
 struct FtpWorker
 {
     FatDirectory directory;                           ///< Ordnerleser über FATFS

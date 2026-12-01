@@ -10,6 +10,7 @@
 #include "DotMatrix.h"
 #include "SettingsTexts.h"
 #include "BtProtocol.h"
+#include "AmDds.h"
 #include "BatteryIcon.h"
 
 /** @brief Konfiguration nativ in 1280x720 (Geometrie in SettingsTab5Layout.h). Besitzt nur UI-Entwurf, niemals zentrale Dienste oder Persistenz. */
@@ -23,7 +24,7 @@ public:
     {
         Wifi,       ///< WLAN-Profile und Netzwerkname
         Bluetooth,  ///< Bluetooth-Gerät am externen Sender. Ändert keine gespeicherte Konfiguration
-        Ukw,        ///< UKW-Modulator am externen Sender: Schalter, Frequenz und Leistung, gespeichert in der Konfiguration
+        Ukw,        ///< UKW-Modulator am externen Sender mit Schalter, Frequenz und Leistung, darunter der AM-Sender mit Schalter und Frequenz, beide gespeichert in der Konfiguration
         Time,       ///< Zeitzone, NTP-Server, Intervall und manuelle Uhrzeit
         Window,     ///< Zeitfenster je Wochentag und Stunde
         Language,   ///< Allgemein: Sprache und serielle Logs
@@ -54,7 +55,7 @@ public:
         SetVolume,       ///< Lautstärke der Hörprobe setzen
         ResetDefaults,   ///< Alle Einstellungen auf die Vorgaben zurücksetzen, baselineRevision nennt den bekannten Stand
         PreviewScreen,   ///< Helligkeit und Drehung des Entwurfs anzeigen, ohne zu speichern
-        PreviewUkw,      ///< UKW-Werte des Entwurfs an den Sender geben, ohne zu speichern
+        PreviewUkw,      ///< UKW- und AM-Werte des Entwurfs an die Sender geben, ohne zu speichern
         BtSearch,        ///< Bluetooth-Sender: Suche starten
         BtConnect,       ///< Bluetooth-Sender: mit btAddress verbinden
         BtDisconnect,    ///< Bluetooth-Sender: Suche, Versuch oder Verbindung beenden
@@ -107,7 +108,8 @@ public:
         Ukw = 4096u,        ///< UKW-Sender: Schalter, Frequenz und Leistung
         SerialLogs = 8192u, ///< Serielle Logs über USB
         PinLock = 16384u,   ///< PIN-Sperre für Display und Webportal
-        SecondHand = 32768u ///< Sekundenzeiger der Uhr im MainScreen: schleichend oder in Sekundenschritten
+        SecondHand = 32768u, ///< Sekundenzeiger der Uhr im MainScreen: schleichend oder in Sekundenschritten
+        Am = 65536u         ///< AM-Sender: Zustand und Frequenz
     };
 
     /** @brief WLAN-Zugangsdaten eines Profils. */
@@ -132,6 +134,8 @@ public:
         bool ukwEnabled = false;                                                                 ///< UKW-Sender des Pico an
         uint32_t ukwKhz = UkwDefaultKhz;                                                         ///< Seine Frequenz in kHz
         uint8_t ukwPower = 0;                                                                    ///< Seine Leistungsstufe 0..UkwMaxPower
+        uint8_t amMode = AmDds::ModeUnused;                                                      ///< AM-Sender einer Adapterplatine: AmDds::ModeUnused (nie eingeschaltet), ModeOff oder ModeOn
+        uint32_t amKhz = AmDds::DefaultKhz;                                                      ///< Seine Trägerfrequenz in kHz
         bool serialLogs = false;                                                                 ///< Serielle Logs über USB, ab Werk aus wie im Original. Antworten auf USB-Befehle kommen immer
         bool pinLock = true;                                                                     ///< Gemeinsame PIN-Sperre für Display und Webportal, ab Werk ein wie im Original. Ausschalten verlangt die aktuelle PIN
         bool secondSweep = true;                                                                 ///< Sekundenzeiger im MainScreen schleichend, ab Werk ein. Aus: Sekundenschritte, wie sie das Original zeigt
@@ -186,10 +190,9 @@ public:
         char device[64] = {}, firmware[64] = {}, connectedSsid[33] = {}, mac[18] = {};                                           ///< Gerätename, Firmwareversion, verbundenes Netzwerk, MAC-Adresse als Text
         uint32_t uptimeSeconds = 0, flashBytes = 0, psramBytes = 0;                                                              ///< Laufzeit in s, Größe von Flash und PSRAM in Bytes
         BusScan i2cInternal = BusScan::NotChecked, i2cPortA = BusScan::NotChecked;                                               ///< Startscan des internen Busses und von Port A
-        char i2cInternalList[64] = {}, i2cPortAList[48] = {};                                                                    ///< Antwortende Adressen, kommagetrennt
+        char i2cInternalList[64] = {}, i2cPortAList[64] = {};                                                                    ///< Antwortende Adressen, kommagetrennt
         bool chipTempValid = false;                                                                                              ///< Interner Temperatursensor des ESP32-P4 gelesen
         int16_t chipTempC10 = 0;                                                                                                 ///< Chiptemperatur in Zehntel Grad Celsius
-        bool ftpEnabled = false;                                                                                                 ///< FTP-Dienst eingeschaltet, der Schalter gilt nur im RAM
         BatteryIcon::State battery;                                                                                              ///< Akkuanzeige in der Fußzeile, ohne erkannten Akku bleibt die Fußzeile wie im Original
         uint16_t batteryCapacityMah = 0;                                                                                         ///< Akkugröße in mAh für die Info-Seite
         bool batteryLearned = false;                                                                                             ///< Akkugröße stammt aus einer vollständigen Ladung statt aus der Vorgabe
@@ -201,7 +204,7 @@ public:
         RequestType type = RequestType::None;                  ///< Art des Auftrags
         uint32_t id = 0, targetId = 0, changedFields = 0;      ///< Kennung (nie 0), Kennung des abzubrechenden Auftrags, Field-Maske des Speicherns
         uint64_t baselineRevision = 0;                         ///< Revision des gespeicherten Standes, auf dem der Entwurf beruht
-        Configuration configuration;                           ///< Zu speichernder Entwurf (Save), nur die Bereiche aus changedFields sind gefüllt. Bei PreviewScreen Helligkeit und Drehung
+        Configuration configuration;                           ///< Bei Save der gespeicherte Stand, darin die Bereiche aus changedFields aus dem Entwurf. Bei PreviewScreen Helligkeit und Drehung, bei PreviewUkw die Werte von UKW- und AM-Sender
         Sound sound;                                           ///< Klangwerte (Save und alle Vorschauen)
         uint8_t profileIndex = 0, second = 0;                  ///< Profilnummer des Tests, Sekunde für SetTime
         Profile profile;                                       ///< Zu testendes Profil
@@ -290,7 +293,7 @@ private:
         Networks,   ///< Liste der gefundenen Netzwerke
         Message,    ///< Meldung oder Rückfrage
         Picker,     ///< Auswahlliste mit Wischen
-        Progress    ///< Fortschritt des Verbindungstests
+        Progress    ///< Fortschritt des WLAN-Verbindungstests oder des Bluetooth-Verbindungsversuchs
     };
     /** @brief Feld, für das die Tastatur geöffnet ist. Die PIN läuft über den Nummernblock. */
     enum class Edit : uint8_t
@@ -300,7 +303,8 @@ private:
         Password,   ///< Passwort des gewählten Profils
         Hostname,   ///< Netzwerkname des Geräts
         Ntp,        ///< NTP-Server
-        UkwFrequency ///< Frequenz des UKW-Senders in MHz
+        UkwFrequency, ///< Frequenz des UKW-Senders in MHz
+        AmFrequency   ///< Frequenz des AM-Senders in kHz
     };
     /** @brief Anlass eines Meldungsdialogs. Bestimmt Texte, Tasten und die Folge der Bestätigung. */
     enum class Purpose : uint8_t
@@ -357,8 +361,8 @@ private:
     char m_levelText[12] = {};                      ///< Zuletzt gezeichneter Text der Pegelanzeige
     lgfx::LGFX_Device *m_display = nullptr;         ///< Ziel der Übertragung, von begin() übernommen
     SettingsMessageBox m_message;                   ///< Meldungs- und Rückfragedialog
-    SettingsProgressBox m_progress;                 ///< Fortschrittsdialog des Verbindungstests
-    uint32_t m_now = 0, m_operationStart = 0;       ///< Letzte Zeit aus update() in ms, Beginn des laufenden Verbindungstests
+    SettingsProgressBox m_progress;                 ///< Fortschrittsdialog des WLAN-Verbindungstests und des Bluetooth-Verbindungsversuchs
+    uint32_t m_now = 0, m_operationStart = 0;       ///< Letzte Zeit aus update() in ms, Beginn des laufenden Verbindungstests oder -versuchs
     SettingsKeyboard m_keyboard;                    ///< Tastatur für Texteingaben
     SettingsWifiList m_networks;                    ///< Liste der gefundenen Netzwerke
     SettingsUi::Contact m_contact;                  ///< Kontaktverfolgung der Seite
@@ -401,7 +405,7 @@ private:
     uint32_t m_lastSecond = UINT32_MAX, m_savedFields = 0, m_previewId = 0; ///< Zuletzt gezeichneter Fortschritt in Zehntelsekunden. Field-Maske des letzten Speicherauftrags. Kennung der offenen Vorschau
     RequestType m_previewType = RequestType::None;  ///< Art der offenen Vorschau
     uint8_t m_profile = 0;                          ///< Gewähltes WLAN-Profil
-    int m_touchOwner = 0;                           ///< Besitzer des laufenden Kontakts: 0 niemand, 1 Wischen der Auswahlliste, -1 gesperrt bis zum Loslassen
+    int m_touchOwner = 0;                           ///< Besitzer des laufenden Kontakts: 0 niemand, 1 die Seite oder das Wischen der Auswahlliste, -1 gesperrt bis zum Loslassen
     int m_repeatId = -1, m_repeatX = 0, m_repeatY = 0; ///< Gehaltenes Ziel, dessen Schritt sich wiederholt (-1 ohne), und die letzte Kontaktposition dazu
     uint32_t m_repeatSince = 0, m_repeatAt = 0;     ///< Beginn des Haltens und Zeit des nächsten Schritts in ms aus update()
     bool m_modalOnly = false;                       ///< Nächstes Bild zeichnet nur den Dialog
@@ -463,7 +467,7 @@ private:
     void edited();
     /** @brief Markiert ausschließlich die Fußzeile, solange kein größerer Bereich offen ist. */
     void invalidateFooter();
-    /** @brief Schließt UI-Modals und löscht lokale PIN-Eingaben. */
+    /** @brief Schließt alle Dialoge samt gelöschter Tastatureingabe und entwertet laufende Kontakte. Die PIN-Eingabe bleibt stehen. */
     void closeModal();
     /** @brief Öffnet eine konkrete Bestätigung. */
     void ask(Purpose purpose, SettingsKey title, const char *line1, const char *line2 = "");
@@ -511,15 +515,17 @@ private:
     bool btToggleEnabled() const;
     /** @brief Prüft, ob die UKW-Seite bedienbar ist: Fähigkeit und Speichern vorhanden. Der Modulator selbst muss dafür nicht da sein, die Werte gelten, sobald er kommt. */
     bool ukwEditable() const;
-    /** @brief Wiederholt den Schritt eines gehaltenen Frequenz-Buttons der UKW-Seite: nach REPEAT_DELAY_MS langsam, nach REPEAT_FAST_AFTER_MS schnell. Fällige Schritte, die während des Zeichnens aufgelaufen sind, gehen zusammen als eine Vorschau hinaus. Endet beim Loslassen, wenn der Kontakt den Button verlässt, ein Dialog aufgeht oder die Bandgrenze erreicht ist. Aus update(). @param now Zentrale Millisekunden. */
+    /** @brief Wiederholt den Schritt eines gehaltenen Frequenz-Buttons der UKW-Seite, beim UKW- wie beim AM-Sender: nach REPEAT_DELAY_MS langsam, nach REPEAT_FAST_AFTER_MS schnell. Fällige Schritte, die während des Zeichnens aufgelaufen sind, gehen zusammen als eine Vorschau hinaus. Endet beim Loslassen, wenn der Kontakt den Button verlässt, ein Dialog aufgeht oder die Bandgrenze erreicht ist. Aus update(). @param now Zentrale Millisekunden. */
     void serviceRepeat(uint32_t now);
     /** @brief Schreibt den Zustand der UKW-Zeile: nicht angeschlossen, aus, startet, sendet auf <Frequenz> (stumm). @param text Ziel, mindestens 48 Byte. */
     void ukwStatusText(char *text, size_t size) const;
     /** @brief Schreibt die Frequenz khz als „87,5 MHz“ bzw. „87.5 MHz“ nach Sprache. */
     void formatMhz(char *text, size_t size, uint32_t khz) const;
-    /** @brief Öffnet einen paginierten Auswahltyp. */
+    /** @brief Schreibt den Zustand der AM-Zeile nach dem Entwurf: aus oder eingestellt auf <Frequenz>. Der Baustein antwortet nicht, einen Zustand der Platine gibt es nicht. @param text Ziel, mindestens 48 Byte. */
+    void amStatusText(char *text, size_t size) const;
+    /** @brief Öffnet die wischbare Auswahlliste picker so gescrollt, dass der gewählte Eintrag sichtbar ist. */
     void openPicker(Picker picker);
-    /** @brief Liefert Anzahl und Beschriftung eines Auswahltyps. */
+    /** @brief Liefert die Zahl der Einträge der offenen Auswahlliste. */
     size_t pickerCount() const;
     /** @brief Zeichnet die Auswahl, ohne full nur die Listenzeilen. */
     void drawPicker(bool full);
@@ -538,7 +544,7 @@ private:
         return settingsUiText(key, m_language);
     }
 
-    /** @brief Registriert eine logische Trefferfläche, ohne es neu zu zeichnen. */
+    /** @brief Registriert eine logische Trefferfläche, ohne es neu zu zeichnen. Ist die Tabelle voll, entfällt die Fläche. @param work rect liegt relativ zum Arbeitsbereich statt in Displaypixeln. */
     void target(Rect rect, int action, bool enabled = true, bool work = true);
     /** @brief Zeichnet Rahmen, Text und Druckzustand einer Schaltfläche auf dem gewählten Sprite. */
     void drawButton(UiCanvas &canvas, Rect rect, const char *label, bool enabled = true, bool pressed = false, bool selected = false);
@@ -552,9 +558,13 @@ private:
     Rect hostnameFieldRect() const;
     /** @brief Liefert die Bluetooth-Taste idx (0 suchen, 1 test, 2 vergessen) in ihrer Spalte des WLAN-Tastenrasters unter der Gerätezeile. */
     Rect btActionRect(int idx) const;
-    /** @brief Liefert Minus- oder Plustaste der UKW-Zeile row (0 Frequenz, 1 Leistung), rechtsbündig wie auf der Klangseite. */
+    /** @brief Liefert die Senderzeile des UKW-Senders (am false) oder des AM-Senders (am true). */
+    Rect ukwSenderRect(bool am) const;
+    /** @brief Liefert den Schalter in der Senderzeile, an derselben Stelle wie in einem WLAN-Profil. */
+    Rect ukwToggleRect(bool am) const;
+    /** @brief Liefert Minus- oder Plustaste der UKW-Zeile row (0 Frequenz, 1 Leistung, 2 Frequenz des AM-Senders), rechtsbündig wie auf der Klangseite. */
     Rect ukwStepRect(int row, bool plus) const;
-    /** @brief Liefert das Wertefeld der UKW-Zeile row zwischen den Tasten, in Zeile 0 öffnet ein Tipp die Tastatur. */
+    /** @brief Liefert das Wertefeld der UKW-Zeile row zwischen den Tasten, in den Frequenzzeilen 0 und 2 öffnet ein Tipp die Tastatur. */
     Rect ukwValueRect(int row) const;
     /** @brief Liefert die Zeile der Sprache idx. */
     Rect langRowRect(int idx) const;
@@ -599,11 +609,11 @@ private:
     void drawLabelField(UiCanvas *spr, const Rect &r, const char *label, const char *value);
     /** @brief Zeichnet einen Umschalter mit Statusfarbe im Rechteck r. @param background Farbe unter dem Umschalter. */
     void drawToggle(UiCanvas *spr, const Rect &r, bool on, uint16_t background);
-    /** @brief Zeichnet die WLAN-Seite und registriert ihre Touchziele. */
+    /** @brief Zeichnet die WLAN-Seite mit Profilzeilen, Aktions-Buttons und Netzwerknamenfeld. Die Touchziele registriert drawPanel(). */
     void drawPanelWifi(UiCanvas *spr);
     /** @brief Zeichnet die Bluetooth-Seite: Gerätezeile mit Schalter, Tasten suchen, test und vergessen, Senderfeld. */
     void drawPanelBluetooth(UiCanvas *spr);
-    /** @brief Zeichnet die UKW-Seite: Senderzeile mit Schalter, Frequenz und Leistung mit Minus, Wert und Plus, Hinweise, Modulatorfeld. */
+    /** @brief Zeichnet die UKW-Seite in zwei Hälften: oben der UKW-Sender mit Schalter, Frequenz, Leistung und Modulatorzeile, mit Abstand darunter der AM-Sender mit Schalter und Frequenz, am Ende ein Hinweis für beide. */
     void drawPanelUkw(UiCanvas *spr);
     /** @brief Zeichnet die Seite Allgemein: Rubrik Sprache mit den Sprachzeilen, darunter Rubrik serielle Logs mit Schalter. */
     void drawPanelLanguage(UiCanvas *spr);
@@ -692,7 +702,7 @@ private:
     void drawFooter();
     /** @brief Zeichnet die Uhr der Fußzeile. */
     void drawClock();
-    /** @brief Sendet den aktuellen Klangentwurf als begrenzten asynchronen Auftrag. */
+    /** @brief Gibt Klang-, Bildschirm-, UKW- und AM-Werte des Entwurfs als asynchronen Vorschauauftrag der Art type aus, ohne WLAN-Daten. */
     void preview(RequestType type);
 };
 #endif

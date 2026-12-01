@@ -74,7 +74,7 @@ public:
         return m_shotBusy.load();
     }
 
-    /** @brief Entwertet Websitzungen nach PINänderungen oder einer erneuten Displaysperre. */
+    /** @brief Entwertet Websitzungen nach PIN-Änderungen oder einer erneuten Displaysperre. */
     void invalidateSessions()
     {
         m_authGeneration.fetch_add(1);
@@ -128,7 +128,7 @@ private:
     esp_err_t theme(httpd_req_t *request, const char *body);
     /** @brief Bearbeitet /api/stations, /api/radio/presets und /api/radio/reset-stations (Senderliste speichern, Favoriten, Zurücksetzen). Ein POST auf /api/stations mit order (70 bisherige Plätze, order[neu] = alt) sortiert nur um: Jeder Eintrag muss dem bisherigen Sender auf order[i] gleichen, sonst 409. Die Antwort trägt dann zusätzlich stationId. */
     esp_err_t stations(httpd_req_t *request, const char *body);
-    /** @brief Bearbeitet /api/sdcard/info und /api/files/* der SD-Karte (Auflisten, Anlegen, Löschen, Umbenennen). */
+    /** @brief Bearbeitet /api/sdcard/info und die Routen unter /api/files/ der SD-Karte (Auflisten, Anlegen, Löschen, Umbenennen). */
     esp_err_t files(httpd_req_t *request, const char *body);
     /** @brief Bearbeitet /api/files/tree: POST mit path und action (count zählt alle Dateien und Ordner im Ordner, delete löscht ihn samt Inhalt, versteckte und Systemeinträge eingeschlossen) beginnt die Baumarbeit im Dienstworker und antwortet sofort. GET liefert den Stand (id, action, running, path, files, folders, nach dem Ende status samt reason und failed). Der Dienstworker hält die Kartensperre bis zum Ende. */
     esp_err_t tree(httpd_req_t *request, const char *body);

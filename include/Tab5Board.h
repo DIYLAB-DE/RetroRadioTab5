@@ -27,7 +27,7 @@ namespace Tab5Board
     constexpr uint32_t HeadphonePollMs = 50;       ///< Abstand der Abfragen von E1.P7 im UI-Task
     constexpr uint8_t HeadphoneStableReads = 3;    ///< So viele gleiche Abfragen in Folge übernehmen einen neuen Steckerzustand
     constexpr uint8_t CodecMuteRegister = 0x19;    ///< ES8388-Register mit dem DAC-Mute-Bit
-    constexpr uint8_t DacFormat = 0xa0;        ///< ES8388 DACCONTROL1 (0x17): Philips-I2S, 32-Bit-Wort in den 32-Bit-Slots von audio-lite, dazu Kanaltausch (Bit 7). Ohne den Kanaltausch gibt die Kopfhörerbuchse links und rechts vertauscht aus (am Gerät gehört). Der Tonstrom zum Pico bleibt davon unberührt, der Lautsprecher bekommt die Monomischung. 16 Bit (0x18) und 24 Bit (0x00) wurden gegen den stummen Start geprüft und änderten nichts. Entscheidend ist der Reset der DAC-Zustandsmaschine (0x02 Bit 4) am Ende der Startfolge
+    constexpr uint8_t DacFormat = 0xa0;        ///< ES8388 DACCONTROL1 (0x17): Philips-I2S, 32-Bit-Wort in den 32-Bit-Slots von audio-lite, dazu Kanaltausch (Bit 7). Ohne den Kanaltausch gibt die Kopfhörerbuchse links und rechts vertauscht aus. Der Tonstrom zum Pico bleibt davon unberührt, der Lautsprecher bekommt die Monomischung. Gegen einen stummen Start hilft nicht die Wortbreite, sondern der Reset der DAC-Zustandsmaschine (0x02 Bit 4) am Ende der Startfolge
     constexpr uint8_t CodecMuteMask = 1U << 2;     ///< DAC-Mute im Register 0x19
     constexpr uint8_t CodecVolumeLeftRegister = 0x1a;  ///< ES8388 LDACVOL: Dämpfung des linken DAC-Kanals in Schritten von 0,5 dB, 0 = 0 dB
     constexpr uint8_t CodecVolumeRightRegister = 0x1b; ///< ES8388 RDACVOL: Dämpfung des rechten DAC-Kanals, Schritte wie links
@@ -44,6 +44,10 @@ namespace Tab5Board
     constexpr uint8_t BtBclk = 16;                 ///< I2S-Bittakt zum Bluetooth-Sender, M5-Bus 2 -> Pico G18
     constexpr uint8_t BtWs = 17;                   ///< I2S-Wortauswahl zum Bluetooth-Sender, M5-Bus 4 -> Pico G19
     constexpr uint8_t BtData = 18;                 ///< I2S-Daten zum Bluetooth-Sender, M5-Bus 7 -> Pico G21
+    constexpr uint8_t BtMclk = 19;                 ///< I2S-Mastertakt mit 256 fs für einen DAC auf einer Adapterplatine, M5-Bus 9. Führt zu keinem Pico-Eingang
+    constexpr uint8_t AmFsync = 45;                ///< FSYNC zum DDS-Baustein des AM-Senders auf einer Adapterplatine, M5-Bus 8
+    constexpr uint8_t AmSclk = 52;                 ///< SCLK zum DDS-Baustein des AM-Senders, M5-Bus 10
+    constexpr uint8_t AmSdata = 48;                ///< SDATA zum DDS-Baustein des AM-Senders, M5-Bus 22
 
     /** @brief Schaltet vor der Displayinitialisierung den Verstärker aus und den ES8388 stumm. @return true bei bestätigten I2C-Zugriffen. */
     bool silenceBeforeDisplay();

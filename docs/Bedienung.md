@@ -26,7 +26,7 @@ Das rechte Symbol mit den Schiebereglern öffnet die Einstellungen. Links wähls
 | --- | --- | --- |
 | WLAN | Drei Profile einzeln aktivieren, Netze **scannen**, **passwort** eingeben, Verbindung **test**en, Profil **löschen** und den Netzwerknamen des Tab5 ändern. | [![WLAN](bilder/bedienung/einstellungen-wlan-klein.png)](bilder/bedienung/einstellungen-wlan.png) |
 | Bluetooth | Kopfhörer und Lautsprecher über den optionalen [Bluetooth-Sender](Bluetooth-Sender.md#koppeln) **suchen**, verbinden, **test**en und **vergessen**. | [![Bluetooth](bilder/bedienung/einstellungen-bluetooth-klein.png)](bilder/bedienung/einstellungen-bluetooth.png) |
-| UKW | Den optionalen [UKW-Modulator](Bluetooth-Sender.md#ukw-modulator) ein- und ausschalten, Frequenz und Leistung wählen. | [![UKW](bilder/bedienung/einstellungen-ukw-klein.png)](bilder/bedienung/einstellungen-ukw.png) |
+| UKW/AM | Den optionalen [UKW-Modulator](Bluetooth-Sender.md#ukw-modulator) und den [AM-Sender](Bluetooth-Sender.md#am-sender-für-mittelwelle) einer Erweiterungsplatine ein- und ausschalten, Frequenzen und Leistung wählen. | [![UKW/AM](bilder/bedienung/einstellungen-ukw-klein.png)](bilder/bedienung/einstellungen-ukw.png) |
 | Zeit & Zeitserver | Zeitzone, Zeitserver und Sync-Intervall einstellen, bei Bedarf die Uhrzeit von Hand setzen. | [![Zeit](bilder/bedienung/einstellungen-zeit-klein.png)](bilder/bedienung/einstellungen-zeit.png) |
 | Zeitfenster | Betriebszeiten für jeden Wochentag und jede volle Stunde festlegen. | [![Zeitfenster](bilder/bedienung/einstellungen-zeitfenster-klein.png)](bilder/bedienung/einstellungen-zeitfenster.png) |
 | Allgemein | Deutsch oder Englisch auswählen und die serielle Protokollausgabe über USB ein- oder ausschalten. | [![Allgemein](bilder/bedienung/einstellungen-allgemein-klein.png)](bilder/bedienung/einstellungen-allgemein.png) |
@@ -81,9 +81,35 @@ Auf der Seite **Bildschirm** stellst Du das **Hintergrundlicht** in Zehnerschrit
 
 ### Info & Neustart
 
-Die Seite **Info & Neustart** zeigt unter **Netzwerk** WLAN-Name, Netzwerkname, IP-Adresse, Gateway, Signal, MAC-Adresse, Kanal, Zeitserver, den letzten Abgleich und den Zustand von FTP. Unter **System** stehen Prozessor, Speicher, Firmwaregröße, freier Arbeitsspeicher, die angeschlossenen I2C-Geräte und die Chiptemperatur. Die **Version** ist die Nummer des installierten Release. Die Zeile **FTP** zeigt **aus** oder **an** samt Adresse, das Passwort steht nur in der Weboberfläche.
+Die Seite **Info & Neustart** zeigt unter **Netzwerk** WLAN-Name, Netzwerkname, IP-Adresse, Gateway, Signal, MAC-Adresse, Kanal, Zeitserver und den letzten Abgleich. Unter **System** stehen Prozessor, Speicher, Firmwaregröße, freier Arbeitsspeicher und die Chiptemperatur. Die **Version** ist die Nummer des installierten Release. Ganz unten nennt **I2C** in zwei Zeilen die erkannten Bausteine: oben die eingebauten des Tab5, darunter die Geräte an **Port A**.
 
 **neustart** startet das Tab5 nach einer Rückfrage neu. **zurücksetzen** stellt nach einer Rückfrage die Werkseinstellungen her: Alle WLAN-Profile und Einstellungen gehen dabei verloren. Es ist kein normaler Schritt bei einem Firmware-Update.
+
+## Bedieneinheiten an Port A
+
+Am roten Grove-Anschluss **Port A** bedienst Du Radio und SD-Player auch mit Knöpfen und Buttons: mit dem **M5Stack 8Encoder** (zwei seiner Drehknöpfe) und dem **M5Stack ByteButton** (acht Buttons mit LEDs). Beide hängen am selben Anschluss, über einen Grove-Hub oder hintereinander gesteckt, und jede Einheit arbeitet auch allein. Einzustellen ist nichts: Das Tab5 erkennt die Einheiten beim Start und auch dann, wenn Du sie später ansteckst. Auf der Seite **Info & Neustart** stehen sie unter **I2C** hinter „Port A“ mit den Adressen 0x41 und 0x47. Ohne Einheit verhält sich das Tab5 wie bisher, der Touch bleibt immer bedienbar.
+
+[![Tab5 mit ByteButton und 8Encoder an Port A](bilder/gerät/tab5-bedieneinheiten-klein.jpg)](bilder/gerät/tab5-bedieneinheiten.jpg)
+
+| Element | Im Radio | Im SD-Player |
+| --- | --- | --- |
+| Knopf 1 drehen | Lautstärke | Lautstärke |
+| Knopf 1 drücken | Stumm an und aus | Stumm an und aus |
+| Knopf 2 drehen | Sender vor und zurück, im Favoritendialog die Markierung | Markierung in der Playlist, im Dateidialog durch die Zeilen |
+| Knopf 2 drücken | Favoriten öffnen, den markierten Favoriten wählen | markierten Titel starten, im Dateidialog Ordner öffnen oder Datei wählen |
+| T1 kurz | Schlaf | Schlaf |
+| T1 halten | Sleep-Timer öffnen | Sleep-Timer öffnen |
+| T2 kurz | zum SD-Player | zum Radio |
+| T2 halten | Hauptmenü | Hauptmenü |
+| T3 bis T8 | Favorit 1 bis 6 | voriger Titel, Start und Pause, Stopp, nächster Titel, Dateidialog öffnen oder Auswahl übernehmen, Dateidialog schließen |
+
+- **Dateidialog:** Ein kurzer Druck auf Knopf 2 öffnet einen Ordner oder wählt eine Datei an und ab. Hältst Du den Knopf knapp eine Sekunde, wählst Du auch einen ganzen Ordner. **T7** übernimmt die Auswahl in die Playlist, **T8** schließt den Dialog ohne Übernahme.
+- **Sleep-Timer:** Im offenen Sleep-Timer sind **T3** bis **T7** die Zeiten 5, 15, 25, 45 und 60 Minuten, **T2** ist das Haus, **T8** bricht ab und stoppt einen laufenden Countdown.
+- **Hauptmenü:** **T2** öffnet das Radio, **T3** bis **T8** öffnen es gleich mit dem Favoriten. Die Drehknöpfe wirken nur in Radio und SD-Player.
+- **Einstellungen und PIN-Sperre:** Dort wirkt nur **T1**, bedient wird mit dem Finger.
+- **Schlaf:** **T1** schaltet Ton und Beleuchtung ab, das Tab5 läuft dabei weiter. Ein weiterer Druck auf **T1** oder eine Berührung weckt es, danach siehst Du das Hauptmenü. Im Schlaf leuchtet **T1** rot, sonst grün. Nach Ablauf des Sleep-Timers und bei leerem Akku schaltet sich das Tab5 ganz aus, dann sind auch die Einheiten dunkel und nur die Ein-/Aus-Taste schaltet wieder ein.
+
+Die LEDs zeigen, was gerade geht: Im Radio leuchtet der gewählte Favorit heller, im SD-Player zeigen **T4** und **T5** Wiedergabe, Pause und Stopp. Bei Stummschaltung pulst Knopf 1 rot.
 
 ## Ein- und Ausschalten
 

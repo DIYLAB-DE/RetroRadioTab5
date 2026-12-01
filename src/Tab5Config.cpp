@@ -1,4 +1,5 @@
 #include "Tab5Config.h"
+#include "AmDds.h"
 #include "BtProtocol.h"
 #include "Logger.h"
 #include "Thema.h"
@@ -14,6 +15,7 @@ namespace
     constexpr uint32_t ExtendedMagic = 0x32434652; ///< Kennung des Anhangs von config_v2 ab Byte 576
     constexpr char LogsKey[] = "logs_v1";          ///< Eigener Eintrag der seriellen Logs (1 aus, 2 an). Ein Umschalten schreibt so einen NVS-Eintrag statt der 608 Byte von config_v2, der NVS-Bereich muss seltener Flashsektoren löschen
     constexpr char SecondHandKey[] = "secHand_v1"; ///< Eigener Eintrag des Sekundenzeigers im MainScreen (1 Sekundenschritte, 2 schleichend). Fehlt er oder trägt er einen anderen Wert, schleicht der Zeiger
+    constexpr char AmKey[] = "am_v1";              ///< Eigener Eintrag des AM-Senders: im unteren Byte der Zustand (AmDds::ModeUnused, ModeOff, ModeOn), darüber die Trägerfrequenz in kHz. Fehlt er oder trägt er ungültige Werte, gilt nie eingeschaltet mit der Vorgabefrequenz
     constexpr char PinLockKey[] = "pinLockOn";     ///< Eigener Eintrag der PIN-Sperre mit dem Namen aus dem Original (0 aus, 1 an). Fehlt er oder trägt er einen anderen Wert, gilt die Sperre
 
     /** @brief CRC über den eigenen, explizit kodierten Datensatz. */
@@ -144,6 +146,8 @@ bool Tab5Config::valid(const Settings::Configuration &c)
         return false;
     if (!BtProtocol::validUkwKhz(c.ukwKhz) || c.ukwPower > Settings::UkwMaxPower)
         return false;
+    if (!AmDds::validMode(c.amMode) || !AmDds::validKhz(c.amKhz))
+        return false;
     for (auto mask : c.timeWindows)
         if (mask & ~Settings::DayMask)
             return false;
@@ -224,7 +228,7 @@ void Tab5Config::load(Settings::Configuration &config, uint64_t &revision, Extra
                 // Byte 597: Themenindex. Ältere Datensätze tragen 0 (Retro), ein unbekannter Index ergibt ebenfalls Retro, ohne den Datensatz zu verwerfen.
                 const auto theme = number(blob, at, 1);
                 candidate.theme = theme < ThemenAnzahl ? static_cast<uint8_t>(theme) : ThemaRetroIndex;
-                // Bytes 598 bis 601: UKW-Schalter (1 aus, 2 an), Frequenz in Zehntel-kHz-Schritten von 10 (7600..10800) und Leistungsstufe plus 1. Ältere Datensätze tragen 0 und behalten die Vorgaben, ungültige Werte ebenso.
+                // Bytes 598 bis 601: UKW-Schalter (1 aus, 2 an), Frequenz in Schritten von 10 kHz (7600..10800) und Leistungsstufe plus 1. Ältere Datensätze tragen 0 und behalten die Vorgaben, ungültige Werte ebenso.
                 const auto ukwOn = number(blob, at, 1), ukwKhz10 = number(blob, at, 2), ukwPower = number(blob, at, 1);
                 if (ukwOn == 1 || ukwOn == 2)
                     candidate.ukwEnabled = ukwOn == 2;
@@ -270,6 +274,12 @@ void Tab5Config::load(Settings::Configuration &config, uint64_t &revision, Extra
     uint8_t secondHand = 2;
     if (nvs_get_u8(nvs, SecondHandKey, &secondHand) == ESP_OK && secondHand == 1)
         config.secondSweep = false;
+    uint32_t am = 0;
+    if (nvs_get_u32(nvs, AmKey, &am) == ESP_OK && (am & 0xFFu) <= AmDds::ModeOn && AmDds::validKhz(am >> 8))
+    {
+        config.amMode = static_cast<uint8_t>(am & 0xFFu);
+        config.amKhz = am >> 8;
+    }
     nvs_close(nvs);
     mbedtls_platform_zeroize(blob, sizeof(blob));
     mbedtls_platform_zeroize(&candidate, sizeof(candidate));
@@ -379,6 +389,8 @@ bool Tab5Config::save(const Settings::Configuration &config, uint64_t revision, 
             result = nvs_set_u8(nvs, PinLockKey, config.pinLock ? 1 : 0);
         if (result == ESP_OK)
             result = nvs_set_u8(nvs, SecondHandKey, config.secondSweep ? 2 : 1);
+        if (result == ESP_OK)
+            result = nvs_set_u32(nvs, AmKey, config.amMode | config.amKhz << 8);
         if (result == ESP_OK)
             result = nvs_commit(nvs);
         nvs_close(nvs);

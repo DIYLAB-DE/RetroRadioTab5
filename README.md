@@ -14,7 +14,7 @@ RetroRadioTab5 ist eine Teilportierung von [RetroRadio](https://github.com/DIYLA
 | --- | --- |
 | Installieren | [Fertige Firmware im Browser aufspielen (Web-Flasher)](https://diylab-de.github.io/RetroRadioTab5/), oder selbst bauen: [Windows, Linux und macOS mit VS Code/PlatformIO](docs/RetroRadioTab5-Ersteinrichtung.md), [PDF herunterladen](docs/RetroRadioTab5-Ersteinrichtung.pdf) |
 | Benutzen | [Gerätebedienung](docs/Bedienung.md), [Radio und SD-Player](docs/Radio-und-Musik.md), [Weboberfläche und FTP](docs/Weboberfläche.md) |
-| Erweitern | [Bluetooth-Sender mit optischem Ausgang und UKW-Modulator](docs/Bluetooth-Sender.md), [Verdrahtungsplan als PDF](docs/hardware/pläne/RetroRadioTab5-Verdrahtungsplan.pdf) |
+| Erweitern | [Bluetooth-Sender mit optischem Ausgang und UKW-Modulator](docs/Bluetooth-Sender.md), [Verdrahtungsplan als PDF](docs/hardware/pläne/RetroRadioTab5-Verdrahtungsplan.pdf), [Drehknöpfe und Buttons an Port A](docs/Bedienung.md#bedieneinheiten-an-port-a) |
 | Fehler finden | [Fehlerhilfe](docs/Fehlerhilfe.md) |
 | Versionen und Herkunft | [Änderungen](docs/Änderungen.md), [Lizenzen und Herkunft](docs/LIZENZEN.md) |
 
@@ -39,7 +39,7 @@ Der SD-Player spielt Musik von der eingelegten microSD-Karte. Ordnerauswahl, Pla
 | Hauptmenü | Große Uhr mit Datum, WLAN-Anzeige und den drei Symbolen für Radio, SD-Player und Einstellungen. |
 | Radio | Internetradio mit Analogskala, Favoriten, magischem Auge, Visualisierungen und Sleep-Timer. |
 | SD-Player | Musik von der microSD-Karte mit Kassettenansicht, Cover, Playlist und Wiederholung. |
-| Einstellungen | WLAN, Bluetooth, UKW, Zeit, Zeitfenster, Sprache, PIN-Sperre, Klang, Anzeige, Thema, Bildschirm und Geräteinformationen. |
+| Einstellungen | WLAN, Bluetooth, UKW/AM, Zeit, Zeitfenster, Sprache, PIN-Sperre, Klang, Anzeige, Thema, Bildschirm und Geräteinformationen. |
 | Weboberfläche | Fernbedienung, Senderpflege, Systemeinstellungen, Farben, Dateimanager mit FTP und Bildschirmaufnahme im Browser. |
 | Bluetooth-Sender | Optionale Erweiterung für Bluetooth-Kopfhörer und -Lautsprecher, mit optischem Ausgang und UKW-Modulator. |
 
@@ -115,6 +115,8 @@ Die Versionsnummer steht in der Firmware fest und ändert sich nur mit einem Rel
 Der RetroRadioTab5-Quellcode steht wie RetroRadio unter der [GPL-3.0](LICENSE). Enthaltene Bibliotheken, Schriften, Symbole und Bilder haben eigene Herkunfts- und Lizenzvermerke, die Übersicht steht in [LIZENZEN.md](docs/LIZENZEN.md).
 
 Ein besonderer Dank geht an **Semir** aus dem RBF (Radio-Bastler-Forum). Er hat die UKW-Modulator-Baugruppe mit RDS bereitgestellt und eine Adapterplatine für das Tab5 entworfen, die Bluetooth-Sender, optischen Ausgang und UKW-Modulator auf einer Platine vereint.
+
+Ein besonderer Dank geht an **Mario** aus dem RBF. Von ihm stammen die Idee und das Bedienkonzept, das Tab5 über den M5Stack 8Encoder und den ByteButton mit Drehknöpfen, Buttons und LEDs zu bedienen, erprobt an seinem eigenen Aufbau.
 
 Danke an Wolle alias schreibfaul1 für ESP32-audioI2S als Grundlage der Audio-Bibliothek `audio-lite`, an N. Waldt für den EM34-Emulator, an dem sich die Optik der Abstimmröhren orientiert, an Phil Schatzmann für die Bibliothek ESP32-A2DP und an das Projekt Phosphor Icons für die verwendeten Symbole.
 

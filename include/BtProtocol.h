@@ -111,6 +111,9 @@ namespace BtProtocol
     constexpr const char *PicoInputs[LineCount] = {"G18", "G19", "G21"};                                     ///< Pico-Eingang je Leitung, in dieser Reihenfolge in der ERGEBNIS-Zeile
     constexpr size_t IdleCount = 2 + LineCount;                                                              ///< Leitungen mit Ruhepegelprüfung
     constexpr uint8_t IdlePins[IdleCount] = {Tab5Board::BtUartTx, Tab5Board::BtUartRx, Tab5Board::BtBclk, Tab5Board::BtWs, Tab5Board::BtData}; ///< G6, G7, dann die I2S-Leitungen
+    constexpr uint8_t ClockPin = Tab5Board::BtMclk;                                                          ///< Mastertakt von I2S0 für einen DAC am Bus. Kein Pico-Eingang hängt daran, darum fehlt die Leitung im Leitungstest und in der Ruhepegelprüfung
+    constexpr size_t OwnedCount = IdleCount + 1;                                                             ///< Alle Leitungen, die der Sender belegt
+    constexpr uint8_t OwnedPins[OwnedCount] = {Tab5Board::BtUartTx, Tab5Board::BtUartRx, Tab5Board::BtBclk, Tab5Board::BtWs, Tab5Board::BtData, Tab5Board::BtMclk}; ///< IdlePins, dann der Mastertakt
 
     /** @brief Befund einer Leitung. */
     enum class Verdict : uint8_t
@@ -382,7 +385,7 @@ namespace BtProtocol
         UkwDone,        ///< UKW AN oder UKW AUS, Antwort auf den gleichlautenden Befehl
         UkwFrequencyDone, ///< UKW FREQ <kHz>, Antwort auf den gleichlautenden Befehl. Der Pico meldet eine neue Frequenz bei laufendem Sender nur so, eine UKW-Zeile folgt erst beim nächsten Zustandswechsel
         UkwPowerDone,   ///< UKW LEISTUNG <n>, ebenso für die Leistungsstufe
-        RdsDone,        ///< RDS PS OK oder RDS RT OK
+        RdsDone,        ///< RDS PS OK, RDS RT OK oder RDS CT OK
         Error,          ///< FEHLER <Kennung>
         Test            ///< Antwort des Leitungstests (ZAEHLEN LAEUFT, ERGEBNIS ...), im Protokollbetrieb ohne Wirkung
     };
@@ -743,7 +746,7 @@ namespace BtProtocol
         Device hits[MaxHits];                 ///< Treffer der laufenden oder letzten Suche, je Adresse einmal
         uint8_t hitCount = 0;                 ///< Belegte Plätze in hits
         bool searchDone = false;              ///< Die letzte Suche ist beendet
-        char error[StandCapacity]{};          ///< Kennung der letzten FEHLER-Antwort, leer ohne. BtSender leert sie mit jedem gesendeten Befehl
+        char error[StandCapacity]{};          ///< Kennung der letzten FEHLER-Antwort, leer ohne. BtSender leert sie mit jedem Befehl aus BtSender::request()
         bool muted = true;                    ///< Laut Pico stumm, jede neue Verbindung und jede Trennung macht ihn wieder stumm
         uint32_t rate = 0;                    ///< Vom Pico bestätigte Quellrate in Hz, 0 ohne
         int16_t headphoneLevel = -1;          ///< Kopfhörerlautstärke 0..HeadphoneMax laut Pico, -1 ohne Verbindung oder bis zur ersten Meldung
@@ -840,7 +843,7 @@ namespace BtProtocol
         }
     }
 
-    /** @brief Entscheidet, ob die I2S-Signale des Codecs zusätzlich an G16, G17 und G18 liegen: bei offener UART, also nachweislich versorgtem Pico (judgeIdle und HALLO). Der Pico gibt den Ton immer an seinen optischen Ausgang und bei verbundenem Kopfhörer zusätzlich per Bluetooth. Der UKW-Modulator hört an denselben Leitungen mit. @param open UART offen. */
+    /** @brief Entscheidet, ob die I2S-Signale des Codecs zusätzlich an G16, G17 und G18 liegen: bei offener UART, also nachweislich versorgtem Pico (judgeIdle und HALLO). Der Pico gibt den Ton immer an seinen optischen Ausgang und bei verbundenem Kopfhörer zusätzlich per Bluetooth. Der UKW-Modulator hört an denselben Leitungen mit. Mit ihnen kommt der Mastertakt an G19 für einen DAC am Bus. @param open UART offen. */
     inline bool routeAudio(bool open)
     {
         return open;

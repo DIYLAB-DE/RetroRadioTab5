@@ -32,14 +32,26 @@ namespace
     constexpr UBaseType_t OrderSlots = 4;                      ///< Plätze der Befehlsqueue
     constexpr const char *CommandLines[] = {BtProtocol::Search, BtProtocol::Connect, BtProtocol::Disconnect, BtProtocol::Forget, BtProtocol::Query, BtProtocol::Tone, BtProtocol::Ukw}; ///< Befehlszeile je BtSender::Command, bei Connect folgt die Adresse
     constexpr int AudioPort = 0;                               ///< audio-lite gibt über I2S0 aus (Audio-Konstruktor mit I2S_NUM_0)
-    constexpr uint8_t TapSources[BtProtocol::LineCount] = {Tab5Board::I2sBclk, Tab5Board::I2sLrck, Tab5Board::I2sData}; ///< Codec-Pins, deren Signale der Tonweg abgreift, in der Reihenfolge von BtProtocol::LinePins
+    constexpr size_t TapCount = BtProtocol::LineCount + 1;     ///< Abgriffe des Tonwegs: die drei Leitungen zum Pico, dann der Mastertakt
+    constexpr uint8_t TapPins[TapCount] = {BtProtocol::LinePins[0], BtProtocol::LinePins[1], BtProtocol::LinePins[2], BtProtocol::ClockPin};  ///< Bus-Leitung je Abgriff
+    constexpr uint8_t TapSources[TapCount] = {Tab5Board::I2sBclk, Tab5Board::I2sLrck, Tab5Board::I2sData, Tab5Board::I2sMclk}; ///< Codec-Pins, deren Signale der Tonweg abgreift, in der Reihenfolge von TapPins
+    constexpr int ClockSamples = 64;                           ///< Pegelproben am Mastertakt nach dem Anlegen, im Abstand von 1 µs
 
-    /** @brief Ausgangssignal von I2S0 je Leitung in der Reihenfolge von BtProtocol::LinePins: Bittakt und Wortauswahl des sendenden Masters, erste Datenleitung. Dieselben Signale verbindet der I2S-Treiber mit den Codec-Pins. */
-    uint32_t tapSignal(size_t line)
+    /** @brief Ausgangssignal von I2S0 je Abgriff in der Reihenfolge von TapPins: Bittakt und Wortauswahl des sendenden Masters, erste Datenleitung, Mastertakt. Dieselben Signale verbindet der I2S-Treiber mit den Codec-Pins. */
+    uint32_t tapSignal(size_t tap)
     {
         const i2s_signal_conn_t &port = i2s_periph_signal[AudioPort];
-        return line == 0 ? port.m_tx_bck_sig : line == 1 ? port.m_tx_ws_sig
-                                                         : port.data_out_sigs[0];
+        switch (tap)
+        {
+        case 0:
+            return port.m_tx_bck_sig;
+        case 1:
+            return port.m_tx_ws_sig;
+        case 2:
+            return port.data_out_sigs[0];
+        default:
+            return port.mck_out_sig;
+        }
     }
 
     /** @brief Liest die Konfiguration von pin. @return true, wenn der Pin weder treibt noch einem Arduino-Treiber gehört. Ein Ausgangssignal einer Peripherie zählt als treibend. */
@@ -91,12 +103,12 @@ namespace
 uint8_t BtSender::releaseAfterReset()
 {
     uint8_t driven = 0;
-    for (size_t i = 0; i < BtProtocol::IdleCount; ++i)
+    for (size_t i = 0; i < BtProtocol::OwnedCount; ++i)
     {
         gpio_io_config_t config{};
-        if (!notDriven(BtProtocol::IdlePins[i], config))
+        if (!notDriven(BtProtocol::OwnedPins[i], config))
             driven |= static_cast<uint8_t>(1u << i);
-        makeInput(BtProtocol::IdlePins[i]);
+        makeInput(BtProtocol::OwnedPins[i]);
     }
     return driven;
 }
@@ -106,7 +118,7 @@ bool BtSender::begin()
     bool available = !uart_is_driver_installed(Port);
     if (!available)
         LOG_PLAIN_F("BT LEITUNG UART%d belegt", static_cast<int>(Port));
-    for (uint8_t pin : BtProtocol::IdlePins)
+    for (uint8_t pin : BtProtocol::OwnedPins)
     {
         gpio_io_config_t config{};
         if (!notDriven(pin, config))
@@ -117,7 +129,7 @@ bool BtSender::begin()
     }
     if (!available)
         return false;
-    for (uint8_t pin : BtProtocol::IdlePins)
+    for (uint8_t pin : BtProtocol::OwnedPins)
     {
         gpio_io_config_t config{};
         if (!makeInput(pin) || !restingInput(pin, config))
@@ -276,7 +288,7 @@ void BtSender::run()
 bool BtSender::linesResting(const char *prefix)
 {
     bool resting = !uart_is_driver_installed(Port);
-    for (uint8_t pin : BtProtocol::IdlePins)
+    for (uint8_t pin : BtProtocol::OwnedPins)
     {
         gpio_io_config_t config{};
         if (!restingInput(pin, config))
@@ -465,53 +477,80 @@ void BtSender::updateRoute()
 bool BtSender::routeI2s()
 {
     using namespace BtProtocol;
-    for (size_t i = 0; i < LineCount; ++i)
+    // Die drei Leitungen zum Pico sind Pflicht. Der Mastertakt ist eine Zugabe für einen DAC am Bus: Scheitert er, bleibt nur seine Leitung Eingang, der Ton zum Pico läuft trotzdem.
+    bool clock = true;
+    for (size_t i = 0; i < TapCount; ++i)
     {
         gpio_io_config_t source{};
         if (gpio_get_io_config(static_cast<gpio_num_t>(TapSources[i]), &source) != ESP_OK || !source.oe || source.sig_out != tapSignal(i))
         {
-            logPin("BT TON nicht angelegt, Codec-Pin ohne I2S0-Signal:", TapSources[i], source);
-            return false;
+            if (i < LineCount)
+            {
+                logPin("BT TON nicht angelegt, Codec-Pin ohne I2S0-Signal:", TapSources[i], source);
+                return false;
+            }
+            logPin("BT TON ohne Mastertakt, Codec-Pin ohne I2S0-Signal:", TapSources[i], source);
+            clock = false;
         }
     }
-    // Wie der I2S-Treiber an den Codec-Pins: Ausgang einschalten, dann das Peripheriesignal auf den Pin legen. Die schwächste Treiberstufe reicht für den Bittakt (bis 3,1 MHz bei 48 kHz, 6,1 MHz bei 96 kHz) über rund 20 cm und dämpft Überschwingen und Übersprechen zwischen den ungeschirmten Dupont-Kabeln ohne Serienwiderstand (nicht gemessen).
-    for (size_t i = 0; i < LineCount; ++i)
+    // Wie der I2S-Treiber an den Codec-Pins: Ausgang einschalten, dann das Peripheriesignal auf den Pin legen. Die schwächste Treiberstufe reicht für den Bittakt (bis 3,1 MHz bei 48 kHz, 6,1 MHz bei 96 kHz) über rund 20 cm und dämpft Überschwingen und Übersprechen zwischen den ungeschirmten Dupont-Kabeln ohne Serienwiderstand (nicht gemessen). Der Mastertakt ist viermal so schnell (12,3 MHz bei 48 kHz) und mit dieser Stufe an keinem DAC geprüft.
+    const size_t taps = clock ? TapCount : LineCount;
+    for (size_t i = 0; i < taps; ++i)
     {
-        const gpio_num_t pin = static_cast<gpio_num_t>(LinePins[i]);
+        const gpio_num_t pin = static_cast<gpio_num_t>(TapPins[i]);
         gpio_set_level(pin, 0);
         gpio_set_drive_capability(pin, WeakDrive);
         gpio_set_direction(pin, GPIO_MODE_OUTPUT);
         esp_rom_gpio_connect_out_signal(pin, tapSignal(i), false, false);
     }
     bool routed = true;
-    for (size_t i = 0; i < LineCount; ++i)
+    for (size_t i = 0; i < taps; ++i)
     {
         gpio_io_config_t config{};
-        if (gpio_get_io_config(static_cast<gpio_num_t>(LinePins[i]), &config) != ESP_OK || !config.oe || config.sig_out != tapSignal(i) || config.drv != WeakDrive)
+        if (gpio_get_io_config(static_cast<gpio_num_t>(TapPins[i]), &config) != ESP_OK || !config.oe || config.sig_out != tapSignal(i) || config.drv != WeakDrive)
         {
-            logPin("BT TON Leitung nicht wie verlangt:", LinePins[i], config);
-            routed = false;
+            logPin("BT TON Leitung nicht wie verlangt:", TapPins[i], config);
+            if (i < LineCount)
+                routed = false;
+            else
+                clock = false;
         }
     }
     if (!routed)
     {
-        for (uint8_t pin : LinePins)
+        for (uint8_t pin : TapPins)
             makeInput(pin);
         LOG_PLAIN_F("BT TON nicht angelegt, G%u/G%u/G%u wieder Eingang", LinePins[0], LinePins[1], LinePins[2]);
         return false;
     }
     m_routed.store(true);
     LOG_PLAIN_F("BT TON an: I2S0 BCLK/WS/DATEN zusaetzlich an G%u/G%u/G%u", LinePins[0], LinePins[1], LinePins[2]);
+    if (!clock)
+    {
+        makeInput(ClockPin);
+        LOG_PLAIN_F("BT TON ohne Mastertakt, G%u bleibt Eingang", ClockPin);
+        return true;
+    }
+    // Kein Pico-Eingang zählt diesen Takt. Die Pegelproben zeigen stattdessen, ob die Leitung schwingt: bei laufendem Takt ein Teil High, bei einer festhängenden Leitung keine oder alle. 1 µs ist kein Vielfaches der Taktperiode (89 ns bei 44,1 kHz, 81 ns bei 48 kHz), die Proben treffen darum wechselnde Phasen.
+    const gpio_num_t clockPin = static_cast<gpio_num_t>(ClockPin);
+    gpio_input_enable(clockPin);
+    int high = 0;
+    for (int i = 0; i < ClockSamples; ++i)
+    {
+        high += gpio_get_level(clockPin);
+        delayMicroseconds(1);
+    }
+    LOG_PLAIN_F("BT TON Mastertakt an G%u: I2S0 MCLK, %d von %d Pegelproben High", ClockPin, high, ClockSamples);
     return true;
 }
 
 void BtSender::unrouteI2s(const char *reason)
 {
-    for (uint8_t pin : BtProtocol::LinePins)
+    for (uint8_t pin : TapPins)
         makeInput(pin);
     m_routed.store(false);
     m_wantVolume.store(-1);
-    LOG_PLAIN_F("BT TON aus (%s), G%u/G%u/G%u wieder Eingang", reason, BtProtocol::LinePins[0], BtProtocol::LinePins[1], BtProtocol::LinePins[2]);
+    LOG_PLAIN_F("BT TON aus (%s), G%u/G%u/G%u/G%u wieder Eingang", reason, TapPins[0], TapPins[1], TapPins[2], TapPins[3]);
 }
 
 void BtSender::syncOutput()
@@ -624,7 +663,7 @@ void BtSender::runTest()
     }
     LOG_PLAIN_F("BT TEST UART=%s %s=%s %s=%s %s=%s", name(result.uart), LineNames[0], name(result.lines[0]), LineNames[1], name(result.lines[1]), LineNames[2], name(result.lines[2]));
     bool inputs = true;
-    for (uint8_t pin : IdlePins)
+    for (uint8_t pin : OwnedPins)
     {
         gpio_io_config_t config{};
         if (!restingInput(pin, config))
@@ -717,7 +756,7 @@ void BtSender::release()
         uart_driver_delete(Port);
         m_uartOpen = false;
     }
-    for (uint8_t pin : BtProtocol::IdlePins)
+    for (uint8_t pin : BtProtocol::OwnedPins)
         makeInput(pin);
     m_wantVolume.store(-1);
     if (m_routed.exchange(false))

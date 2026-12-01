@@ -189,7 +189,7 @@ WebFileStore::Result WebFileStore::rename(const char *from, const char *to)
     if (!WebValidation::path(from, false) || !WebValidation::path(to, false))
         return {400, Reason::None};
     const size_t length = strlen(from);
-    if (!strncmp(to, from, length) && to[length] == '/')
+    if (WebValidation::equalIgnoreCase(to, from, length) && to[length] == '/')
         return {400, Reason::Inside};
     return answer(run(Kind::Rename, from, to));
 }

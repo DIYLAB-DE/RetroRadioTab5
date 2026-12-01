@@ -272,7 +272,7 @@ public:
     /**
      * @brief Setzt die Rahmenbreiten, Standard 1 und 2 Pixel
      * @param normal Rahmenbreite im Ruhezustand in Pixeln, mindestens 1
-     * @param pressed Rahmenbreite bei gedrückter Taste in Pixeln, mindestens 1
+     * @param pressed Rahmenbreite bei gedrücktem Button in Pixeln, mindestens 1
      */
     void setBorderWidths(uint8_t normal, uint8_t pressed)
     {
@@ -413,9 +413,9 @@ private:
     void drawBackSpaceSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
     /** @brief Zeichnet das Augensymbol mit Kantenglättung mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
     void drawEyeOnSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
-    /** @brief Zeichnet das durchgestrichenes Augensymbol mit Kantenglättung mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
+    /** @brief Zeichnet das durchgestrichene Augensymbol mit Kantenglättung mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
     void drawEyeOffSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
-    /** @brief Zeichnet das geschlossenes Schloss mit glatten Linien mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
+    /** @brief Zeichnet das geschlossene Schloss mit glatten Linien mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
     void drawLockSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
     /** @brief Zeichnet das Aktualisierensymbol (Kreispfeil) mit glatten Linien mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
     void drawRefreshSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
@@ -438,7 +438,7 @@ private:
     void drawPhosphorPath(const float (*points)[2], size_t count, bool closed, int16_t x, int16_t y, int16_t size, uint16_t color);
     /** @brief Zeichnet das Zahnradsymbol mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
     void drawSettingsSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
-    /** @brief Zeichnet das Pfeil nach links mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
+    /** @brief Zeichnet den Pfeil nach links mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
     void drawBackSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
     /** @brief Zeichnet das Wiedergabesymbol (Dreieck) mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
     void drawPlaySymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
@@ -454,19 +454,19 @@ private:
     void drawForwardSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
     /** @brief Zeichnet das Rücklaufsymbol (doppelte spitze Klammer nach links) mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
     void drawBackwardSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
-    /** @brief Zeichnet das Titelsprung vorwärts (Doppeldreieck mit Haltebalken rechts) mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
+    /** @brief Zeichnet das Symbol Titelsprung vorwärts (Doppeldreieck mit Haltebalken rechts) mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
     void drawSkipForwardSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
-    /** @brief Zeichnet das Titelsprung rückwärts (Haltebalken links, Doppeldreieck nach links) mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
+    /** @brief Zeichnet das Symbol Titelsprung rückwärts (Haltebalken links, Doppeldreieck nach links) mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
     void drawSkipBackwardSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
-    /** @brief Zeichnet das fünfzackiger Stern mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
+    /** @brief Zeichnet den fünfzackigen Stern mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
     void drawStarSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
     /** @brief Zeichnet das Ein/Aus-Symbol mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
     void drawPowerSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
     /** @brief Zeichnet das Ordnersymbol mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
     void drawFolderSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
-    /** @brief Zeichnet das Cursorpfeil nach links mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
+    /** @brief Zeichnet den Cursorpfeil nach links mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
     void drawCLeftSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
-    /** @brief Zeichnet das Cursorpfeil nach rechts mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
+    /** @brief Zeichnet den Cursorpfeil nach rechts mit Mittelpunkt (x, y). size ist die Höhe in Pixeln. */
     void drawCRightSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
 
     UiCanvas *m_tft = nullptr;               ///< Geliehene Zeichenfläche aus initButton
@@ -499,7 +499,7 @@ private:
     int16_t m_labelOffsetX = 0;                    ///< Zusätzlicher X-Offset für das Label
     int16_t m_labelOffsetY = 0;                    ///< Zusätzlicher Y-Offset für das Label
     uint8_t m_borderNormal = 1;                    ///< Rahmenbreite im Ruhezustand in Pixeln
-    uint8_t m_borderPressed = 2;                   ///< Rahmenbreite bei gedrückter Taste in Pixeln
+    uint8_t m_borderPressed = 2;                   ///< Rahmenbreite bei gedrücktem Button in Pixeln
     uint8_t m_inset = 5;                           ///< Abstand von Symbol, Zahlenkreis oder seitlicher Beschriftung zur Kante
     uint8_t m_iconGap = 10;                        ///< Abstand zwischen Symbol oder Zahlenkreis und Beschriftung
     UiCanvas *m_drawTarget = nullptr;            ///< Geliehenes alternatives Zeichenziel, nullptr verwendet m_tft

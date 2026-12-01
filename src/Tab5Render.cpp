@@ -282,7 +282,7 @@ void Tab5Render::pushRegion(lgfx::LGFX_Device &display, const uint16_t *source, 
             op.mode = PPA_TRANS_MODE_NON_BLOCKING;
             const uint32_t job = s_jobs + 1;
             op.user_data = reinterpret_cast<void *>(static_cast<uintptr_t>(job));
-            // Nur der UI-Task schreibt ins Display. Vor DMA die CPU-Änderungen der gelesenen Quellzeilen und der beschriebenen Panelzeilen sichern, danach die CPU-Kopie der Panelzeilen verwerfen. Der Block belegt im Panel die Zeilen [firstRow, firstRow + pw) zu je 1440 Byte zusammenhängend. Der Abgleich des ganzen Framebuffers kostete je Übertragung rund 2 ms.
+            // Nur der UI-Task schreibt ins Display. Vor DMA die CPU-Änderungen der gelesenen Quellzeilen und der beschriebenen Panelzeilen sichern, danach die CPU-Kopie der Panelzeilen verwerfen. Der Block belegt im Panel die Zeilen [firstRow, firstRow + pw) zu je 1440 Byte zusammenhängend. Der Abgleich des ganzen Framebuffers kostet je Übertragung rund 2 ms.
             const int firstRow = rotation == 3 ? 1280 - left - pw : left;
             auto *target = reinterpret_cast<uint8_t *>(s_framebuffer) + static_cast<size_t>(firstRow) * 720 * 2;
             const size_t targetBytes = static_cast<size_t>(pw) * 720 * 2;

@@ -1,5 +1,4 @@
 #include "Settings.h"
-#include "FtpProtocol.h"
 #include "StringUtils.h"
 #include "Thema.h"
 #include "Tab5Render.h"
@@ -210,8 +209,7 @@ namespace
     constexpr int AUDIO_FT_DISP_X = L::SoundFooter::DISP_X;     ///< DotMatrix linke Kante
     constexpr int AUDIO_FT_VUP_CX = L::SoundFooter::UP_CX;      ///< Vol-Plus-Mitte
 
-    // Anzeige-Panel: zwei Abschnitte, oben die Röhrenwahl mit Vorschau, unten das VU-Meter.
-    // Alle Y-Werte sind Abstände zur Oberkante des Inhaltsbereichs.
+    // Anzeige-Panel: zwei Abschnitte, oben die Röhrenwahl mit Vorschau, unten das VU-Meter. Alle Y-Werte sind Abstände zur Oberkante des Inhaltsbereichs.
     constexpr int APPEARANCE_HINT_H = L::Appearance::HINT_H;           ///< Zeilenhöhe von ComfortaaBold24
     constexpr int APPEARANCE_SEC_LINE_DY = L::Appearance::SEC_LINE_DY; ///< Trennlinie unter dem Text der Überschrift
     constexpr int APPEARANCE_SEC1_Y = L::Appearance::SEC1_Y;           ///< Überschrift des ersten Abschnitts
@@ -227,9 +225,7 @@ namespace
     constexpr int APPEARANCE_ROW_H = L::Appearance::ROW_H;             ///< Höhe einer Wahlzeile
     constexpr int APPEARANCE_HINT_DY = L::Appearance::HINT_DY;         ///< Abstand der Hinweiszeile unter ihrer Wahlzeile
 
-    // Der Inhaltsbereich endet ohnehin 15 Bildpunkte über der Panelkante. Endet die letzte
-    // Hinweiszeile genau auf seiner Unterkante, stimmt dieser Abstand. Der Rest verteilt sich
-    // auf die Lücken darüber. Wer eine Zeile verschiebt, muss die Rechnung wieder aufgehen lassen.
+    // Der Inhaltsbereich endet ohnehin 15 Bildpunkte über der Panelkante. Endet die letzte Hinweiszeile genau auf seiner Unterkante, stimmt dieser Abstand. Der Rest verteilt sich auf die Lücken darüber. Wer eine Zeile verschiebt, muss die Rechnung wieder aufgehen lassen.
     static_assert(APPEARANCE_ROW2_Y + APPEARANCE_HINT_DY + APPEARANCE_HINT_H == CONTENT_H,
                   "Die letzte Hinweiszeile muss genau auf der Unterkante des Inhalts enden");
     constexpr int APPEARANCE_LABEL_W = L::Appearance::LABEL_W;  ///< Breite der Beschriftung links neben den Segmenten
@@ -255,7 +251,7 @@ namespace
     constexpr uint32_t REPEAT_DELAY_MS = 450;       ///< Haltezeit bis zum ersten wiederholten Schritt. Ein gewöhnlicher Tipp ist kürzer und bleibt ein einzelner Schritt
     constexpr uint32_t REPEAT_SLOW_MS = 150;        ///< Abstand der langsamen Wiederholungen
     constexpr uint32_t REPEAT_FAST_AFTER_MS = 2000; ///< Ab dieser Haltezeit folgen die Schritte schnell
-    constexpr uint32_t REPEAT_FAST_MS = 40;         ///< Abstand der schnellen Wiederholungen: 2,5 MHz je Sekunde, das ganze Band in rund 10 s
+    constexpr uint32_t REPEAT_FAST_MS = 40;         ///< Abstand der schnellen Wiederholungen: beim UKW-Sender 2,5 MHz je Sekunde und das ganze Band in rund 10 s, beim AM-Sender 25 Kanäle je Sekunde und das Band in rund 5 s
     constexpr int32_t REPEAT_MAX_STEPS = 5;         ///< So viele fällige Schritte fasst ein Bild höchstens zusammen. Die Seite zeichnet rund 130 ms, das sind drei bis vier schnelle Schritte
 
     /** @brief Spalten des Schrittgeberblocks der Zeitseite in Konfigurationsreihenfolge. */
@@ -326,7 +322,11 @@ namespace
         UkwFreqPlus,
         UkwFreqEdit,
         UkwPowerMinus,
-        UkwPowerPlus
+        UkwPowerPlus,
+        AmToggle = 630,
+        AmFreqMinus,
+        AmFreqPlus,
+        AmFreqEdit
     };
 
     /** @brief Liest eine Frequenz in MHz mit höchstens drei Vorkommastellen und höchstens einer Nachkommastelle hinter Komma oder Punkt, etwa „101,3“, „87.5“ oder „100“. @return false bei jedem anderen Text, khz ist dann unbestimmt. */
@@ -353,6 +353,20 @@ namespace
             return false;
         khz = whole * 1000 + tenth * 100;
         return true;
+    }
+
+    /** @brief Liest eine Frequenz in ganzen kHz mit höchstens vier Ziffern, etwa „999“ oder „1602“. @return false bei jedem anderen Text, khz ist dann unbestimmt. */
+    bool parseKhz(const char *text, uint32_t &khz)
+    {
+        khz = 0;
+        uint32_t digits = 0;
+        for (; *text >= '0' && *text <= '9'; ++text)
+        {
+            if (++digits > 4)
+                return false;
+            khz = khz * 10 + static_cast<uint32_t>(*text - '0');
+        }
+        return digits && !*text;
     }
 
     using Rect = SettingsUi::Rect;
@@ -496,6 +510,8 @@ bool Settings::bounded(const Configuration &config)
         return false;
     if (!BtProtocol::validUkwKhz(config.ukwKhz) || config.ukwPower > UkwMaxPower)
         return false;
+    if (!AmDds::validMode(config.amMode) || !AmDds::validKhz(config.amKhz))
+        return false;
     for (uint32_t day : config.timeWindows)
         if (day & ~DayMask)
             return false;
@@ -546,7 +562,7 @@ bool Settings::setStatus(const Status &status)
         return false;
     const bool changed = !m_haveStatus ||
                          // Laufzeit (minutengenau angezeigt) und Signalstärke stehen nur auf der Info-Seite, nativ kostet jedes Neuzeichnen der Seite spürbar Zeit.
-                         (m_panel == Panel::Info && (status.uptimeSeconds / 60 != m_status.uptimeSeconds / 60 || status.rssi != m_status.rssi || status.ftpEnabled != m_status.ftpEnabled || status.battery.present != m_status.battery.present || status.batteryCapacityMah != m_status.batteryCapacityMah || status.batteryLearned != m_status.batteryLearned)) ||
+                         (m_panel == Panel::Info && (status.uptimeSeconds / 60 != m_status.uptimeSeconds / 60 || status.rssi != m_status.rssi || status.battery.present != m_status.battery.present || status.batteryCapacityMah != m_status.batteryCapacityMah || status.batteryLearned != m_status.batteryLearned)) ||
                          status.timeValid != m_status.timeValid || status.ntpConfirmed != m_status.ntpConfirmed ||
                          status.localTime.year != m_status.localTime.year || status.localTime.month != m_status.localTime.month || status.localTime.day != m_status.localTime.day || status.localTime.hour != m_status.localTime.hour || status.localTime.minute != m_status.localTime.minute ||
                          status.wifiConnected != m_status.wifiConnected || status.signalValid != m_status.signalValid ||
@@ -598,6 +614,8 @@ uint32_t Settings::changedFields() const
         fields |= Theme;
     if (m_baseline.ukwEnabled != m_draft.ukwEnabled || m_baseline.ukwKhz != m_draft.ukwKhz || m_baseline.ukwPower != m_draft.ukwPower)
         fields |= Ukw;
+    if (m_baseline.amMode != m_draft.amMode || m_baseline.amKhz != m_draft.amKhz)
+        fields |= Am;
     if (m_baseline.serialLogs != m_draft.serialLogs)
         fields |= SerialLogs;
     if (m_baseline.pinLock != m_draft.pinLock)
@@ -1043,6 +1061,9 @@ void Settings::save(AfterSave after, uint32_t only)
     request.type = RequestType::Save;
     request.configuration = m_draft;
     request.changedFields = changedFields() & (after == AfterSave::None ? panelFields() : UINT32_MAX) & only;
+    // Der Entwurf weicht nur auf anderen Seiten ab, für diese Seite gibt es nichts zu schreiben.
+    if (!request.changedFields)
+        return;
     request.baselineRevision = m_revision;
     request.configuration = m_baseline;
     const auto fields = request.changedFields;
@@ -1081,6 +1102,11 @@ void Settings::save(AfterSave after, uint32_t only)
         request.configuration.ukwEnabled = m_draft.ukwEnabled;
         request.configuration.ukwKhz = m_draft.ukwKhz;
         request.configuration.ukwPower = m_draft.ukwPower;
+    }
+    if (fields & Am)
+    {
+        request.configuration.amMode = m_draft.amMode;
+        request.configuration.amKhz = m_draft.amKhz;
     }
     if (fields & SerialLogs)
         request.configuration.serialLogs = m_draft.serialLogs;
@@ -1203,6 +1229,11 @@ void Settings::edit(Edit field)
         initial = frequency;
         limit = 6;
         break;
+    case Edit::AmFrequency:
+        snprintf(frequency, sizeof(frequency), "%lu", static_cast<unsigned long>(m_draft.amKhz));
+        initial = frequency;
+        limit = 4;
+        break;
     case Edit::Ssid:
         title = SettingsKey::SsidName;
         initial = m_draft.profiles[m_profile].ssid;
@@ -1236,6 +1267,8 @@ void Settings::edit(Edit field)
         snprintf(dialogTitle, sizeof(dialogTitle), "%s", ot(OKey::TIME_NTP_PROMPT));
     else if (field == Edit::UkwFrequency)
         snprintf(dialogTitle, sizeof(dialogTitle), "%s", ot(OKey::UKW_FREQ_PROMPT));
+    else if (field == Edit::AmFrequency)
+        snprintf(dialogTitle, sizeof(dialogTitle), "%s", ot(OKey::AM_FREQ_PROMPT));
     if (!m_keyboard.open(dialogTitle, initial, limit, mode, m_language))
     {
         notice(SettingsKey::Invalid);
@@ -1253,7 +1286,7 @@ void Settings::acceptInput()
     const Edit field = m_edit;
     const bool wifiField = field == Edit::Ssid || field == Edit::Password || field == Edit::Hostname;
     const bool timeField = field == Edit::Ntp;
-    if ((wifiField && (!m_capabilities.wifiProfiles || !m_capabilities.save)) || (timeField && (!m_capabilities.time || !m_capabilities.save)) || (field == Edit::UkwFrequency && !ukwEditable()))
+    if ((wifiField && (!m_capabilities.wifiProfiles || !m_capabilities.save)) || (timeField && (!m_capabilities.time || !m_capabilities.save)) || ((field == Edit::UkwFrequency || field == Edit::AmFrequency) && !ukwEditable()))
     {
         m_keyboard.setError(SettingsKey::Missing);
         return;
@@ -1311,6 +1344,17 @@ void Settings::acceptInput()
             return;
         }
         m_draft.ukwKhz = khz;
+        preview(RequestType::PreviewUkw);
+    }
+    else if (field == Edit::AmFrequency)
+    {
+        uint32_t khz = 0;
+        if (!parseKhz(value, khz) || !AmDds::validKhz(khz))
+        {
+            m_keyboard.setError(SettingsKey::Invalid);
+            return;
+        }
+        m_draft.amKhz = khz;
         preview(RequestType::PreviewUkw);
     }
     closeModal();
@@ -1735,11 +1779,32 @@ uint16_t Settings::ukwStatusColor() const
     }
 }
 
+void Settings::amStatusText(char *text, size_t size) const
+{
+    if (m_draft.amMode == AmDds::ModeOn)
+        snprintf(text, size, ot(OKey::AM_STATUS_ON_FMT), static_cast<unsigned long>(m_draft.amKhz));
+    else
+        snprintf(text, size, "%s", ot(OKey::UKW_STATUS_OFF));
+}
+
+Settings::Rect Settings::ukwSenderRect(bool am) const
+{
+    return Rect{CONTENT_X, CONTENT_Y + (am ? L::Ukw::AM_Y : 0), CONTENT_W, WIFI_ROW_H};
+}
+
+Settings::Rect Settings::ukwToggleRect(bool am) const
+{
+    const Rect r = ukwSenderRect(am);
+    return Rect{r.x + r.w - TOGGLE_W - TOGGLE_MARGIN, r.y + (r.h - TOGGLE_H) / 2, TOGGLE_W, TOGGLE_H};
+}
+
 Settings::Rect Settings::ukwStepRect(int row, bool plus) const
 {
     const int blockW = AUDIO_STEP_BTN_W * 2 + AUDIO_STEP_VAL_W + AUDIO_STEP_GAP * 2;
     const int x = CONTENT_X + CONTENT_W - blockW + (plus ? AUDIO_STEP_BTN_W + AUDIO_STEP_GAP + AUDIO_STEP_VAL_W + AUDIO_STEP_GAP : 0);
-    return Rect{x, CONTENT_Y + (row == 0 ? L::Ukw::ROW1_Y : L::Ukw::ROW2_Y), AUDIO_STEP_BTN_W, AUDIO_ROW_H};
+    const int y = row == 0 ? L::Ukw::ROW1_Y : row == 1 ? L::Ukw::ROW2_Y
+                                                       : L::Ukw::AM_ROW_Y;
+    return Rect{x, CONTENT_Y + y, AUDIO_STEP_BTN_W, AUDIO_ROW_H};
 }
 
 Settings::Rect Settings::ukwValueRect(int row) const
@@ -1750,15 +1815,20 @@ Settings::Rect Settings::ukwValueRect(int row) const
 
 void Settings::drawPanelUkw(UiCanvas *spr)
 {
-    // Die Senderzeile steht an der Stelle des ersten WLAN-Profils. Der Schalter zeigt den Entwurf, der Zustand darunter den Modulator laut Pico.
+    // Obere Hälfte: Der Schalter zeigt den Entwurf, der Zustand darunter den Modulator laut Pico.
     char status[64];
     ukwStatusText(status, sizeof(status));
-    drawProfileRow(spr, wifiRowRect(0), true, ot(OKey::UKW_SENDER), true, status, ukwStatusColor(), m_draft.ukwEnabled);
+    drawProfileRow(spr, ukwSenderRect(false), true, ot(OKey::UKW_SENDER), true, status, ukwStatusColor(), m_draft.ukwEnabled);
 
-    // Frequenz und Leistung wie Klangzeilen: Beschriftung links, Minus, Wert und Plus rechtsbündig.
-    const SettingsTextKey labels[2] = {OKey::UKW_FREQUENCY, OKey::UKW_POWER};
+    // Untere Hälfte: Der DDS-Baustein des AM-Senders meldet nichts zurück, Schalter und Zustand zeigen deshalb beide den Entwurf.
+    const bool amOn = m_draft.amMode == AmDds::ModeOn;
+    amStatusText(status, sizeof(status));
+    drawProfileRow(spr, ukwSenderRect(true), true, ot(OKey::AM_SENDER), true, status, farbe(amOn ? Rolle::EinSektionSystem : Rolle::EinStatusInaktiv), amOn);
+
+    // Frequenz und Leistung wie Klangzeilen: Beschriftung links, Minus, Wert und Plus rechtsbündig. Zeile 2 ist die Frequenz des AM-Senders.
+    const SettingsTextKey labels[3] = {OKey::UKW_FREQUENCY, OKey::UKW_POWER, OKey::UKW_FREQUENCY};
     const uint16_t rahmen = farbe(Rolle::GemRahmen), taste = farbe(Rolle::GemTastenFlaeche), tastenText = farbe(Rolle::EinTastenText);
-    for (int row = 0; row < 2; ++row)
+    for (int row = 0; row < 3; ++row)
     {
         const Rect v = ukwValueRect(row);
         spr->loadFont(ComfortaaBold24);
@@ -1780,19 +1850,18 @@ void Settings::drawPanelUkw(UiCanvas *spr)
         char value[24];
         if (row == 0)
             formatMhz(value, sizeof(value), m_draft.ukwKhz);
-        else
+        else if (row == 1)
             snprintf(value, sizeof(value), "%u", static_cast<unsigned>(m_draft.ukwPower));
+        else
+            snprintf(value, sizeof(value), ot(OKey::AM_FREQ_FMT), static_cast<unsigned long>(m_draft.amKhz));
         spr->loadFont(ComfortaaBold45);
         spr->setTextDatum(MC_DATUM);
         spr->setTextColor(farbe(Rolle::EinSektionSystem));
         spr->drawString(value, v.x + v.w / 2, v.y + v.h / 2 + L::Sound::VALUE_OFFSET_Y);
         spr->unloadFont();
     }
-    drawAppearanceHint(spr, L::Ukw::HINT1_Y, OKey::UKW_FREQ_HINT);
-    drawAppearanceHint(spr, L::Ukw::HINT2_Y, OKey::UKW_POWER_HINT);
-    drawAppearanceHint(spr, L::Ukw::HINT3_Y, OKey::UKW_POWER_HINT2);
 
-    // Modulatorfeld: Chip, RDS und die Quellrate, die am Modulator anliegt.
+    // Modulatorzeile des UKW-Senders: Chip, RDS und die Quellrate, die am Modulator anliegt.
     const auto &ukw = m_btLink.ukw;
     char modulator[64];
     if (!m_btPresent || !ukw.present())
@@ -1806,7 +1875,14 @@ void Settings::drawPanelUkw(UiCanvas *spr)
             snprintf(rate, sizeof(rate), "%s", ot(OKey::UKW_RATE_BAD));
         snprintf(modulator, sizeof(modulator), "%s, %s, %s", ukw.chip, ot(BtProtocol::ukwHasRds(ukw.chip) ? OKey::UKW_RDS_YES : OKey::UKW_RDS_NO), rate);
     }
-    drawLabelField(spr, hostnameFieldRect(), ot(OKey::UKW_MODULATOR_LABEL), modulator);
+    char line[96];
+    snprintf(line, sizeof(line), ot(OKey::UKW_MODULATOR_FMT), modulator);
+    spr->loadFont(ComfortaaBold24);
+    spr->setTextDatum(TL_DATUM);
+    spr->setTextColor(farbe(Rolle::EinTextNeben));
+    spr->drawString(line, CONTENT_X + L::Appearance::TEXT_X, CONTENT_Y + L::Ukw::HINT1_Y);
+    spr->unloadFont();
+    drawAppearanceHint(spr, L::Ukw::HINT2_Y, OKey::UKW_LEGAL_HINT);
 }
 
 void Settings::setBluetooth(bool present, const BtProtocol::LinkView &link, uint32_t version)
@@ -2746,7 +2822,7 @@ void Settings::drawPanelInfo(UiCanvas *spr)
     constexpr int ROW_H = L::Info::ROW_H;
     constexpr int ROW_PAD_X = L::Info::ROW_PAD_X;
     constexpr int I2C_LABEL_GAP = L::Info::I2C_LABEL_GAP; ///< Abstand zwischen I2C-Badge und Adressliste
-    constexpr int I2C_BOTTOM_GAP = L::Info::I2C_BOTTOM_GAP; ///< Abstand der I2C-Zeile zum unteren Rand
+    constexpr int I2C_BOTTOM_GAP = L::Info::I2C_BOTTOM_GAP; ///< Abstand der unteren I2C-Zeile zum unteren Rand
     constexpr float I2C_BADGE_COLOR_SCALE = 0.35f; ///< Abdunkelung der I2C-Badge-Farbe
     constexpr int SIGNAL_BAR_W = L::Info::SIGNAL_W;
     constexpr int SIGNAL_BAR_H = L::Info::SIGNAL_H;
@@ -2769,8 +2845,8 @@ void Settings::drawPanelInfo(UiCanvas *spr)
     char uartBuf[24] = {0};
     char chipTempBuf[32] = {0};
     char batteryBuf[32] = {0};
-    char ftpBuf[48] = {0};
-    char i2cBuf[128] = {0};
+    char i2cInternalBuf[64] = {0};
+    char i2cPortABuf[80] = {0};
 
     const bool wifiOn = m_status.wifiConnected;
     const char *notConn = ot(OKey::INFO_NOT_CONNECTED);
@@ -2811,22 +2887,18 @@ void Settings::drawPanelInfo(UiCanvas *spr)
     }
     else
         stringutils::safeCopy(chipTempBuf, ot(OKey::INFO_CHIP_TEMP_NOT_CHECKED));
-    // Adresse mit Benutzer als FTP-URL, das Passwort gibt es nur im Webportal hinter der PIN.
-    if (m_status.ftpEnabled && wifiOn)
-        snprintf(ftpBuf, sizeof(ftpBuf), "%s, ftp://%s@%u.%u.%u.%u", ot(OKey::INFO_FTP_ON), FtpProtocol::User, m_status.ipv4[0], m_status.ipv4[1], m_status.ipv4[2], m_status.ipv4[3]);
-    else
-        stringutils::safeCopy(ftpBuf, ot(m_status.ftpEnabled ? OKey::INFO_FTP_ON : OKey::INFO_FTP_OFF));
-    // Das Ergebnis des einmaligen Startscans steht getrennt für den internen Bus und Port A
+    // Jeder Bus hat seine eigene Zeile: oben der interne Bus aus dem Startscan, darunter Port A aus der letzten Suche
     const auto busText = [&](BusScan state, const char *list)
     {
         return state == BusScan::NotChecked ? ot(OKey::INFO_I2C_NOT_CHECKED) : state == BusScan::Blocked ? ot(OKey::INFO_I2C_BUS_BLOCKED)
                                                                            : list[0]                     ? list
                                                                                                          : ot(OKey::INFO_I2C_NONE);
     };
+    stringutils::safeCopy(i2cInternalBuf, busText(m_status.i2cInternal, m_status.i2cInternalList));
     if (m_status.i2cPortA == BusScan::Done && !m_status.i2cPortAList[0])
-        snprintf(i2cBuf, sizeof(i2cBuf), "%s, %s", busText(m_status.i2cInternal, m_status.i2cInternalList), ot(OKey::INFO_I2C_PORT_A_FREE));
+        stringutils::safeCopy(i2cPortABuf, ot(OKey::INFO_I2C_PORT_A_FREE));
     else
-        snprintf(i2cBuf, sizeof(i2cBuf), "%s, Port A: %s", busText(m_status.i2cInternal, m_status.i2cInternalList), busText(m_status.i2cPortA, m_status.i2cPortAList));
+        snprintf(i2cPortABuf, sizeof(i2cPortABuf), "Port A: %s", busText(m_status.i2cPortA, m_status.i2cPortAList));
 
     // Standardzeilen, die Signalzeile mit den Balken wird separat gezeichnet
     struct InfoRow
@@ -2835,7 +2907,7 @@ void Settings::drawPanelInfo(UiCanvas *spr)
         const char *value;
     };
 
-    // Linke Spalte: SSID, Host, IP, Gateway, MAC, Kanal, [Signal], NTP, Sync, FTP
+    // Linke Spalte: SSID, Host, IP, Gateway, MAC, Kanal, [Signal], NTP, Sync
     const InfoRow leftRowsTop[] = {
         {OKey::INFO_SSID, ssidBuf},
         {OKey::INFO_HOSTNAME, hostBuf},
@@ -2847,10 +2919,9 @@ void Settings::drawPanelInfo(UiCanvas *spr)
     const InfoRow leftRowsBot[] = {
         {OKey::INFO_NTP_SERVER, ntpBuf},
         {OKey::INFO_SYNC_STATUS, syncBuf},
-        {OKey::INFO_FTP, ftpBuf},
     };
 
-    // Rechte Spalte: Firmware-Version, FW-Belegung, MCU, RAM, UART, Chiptemperatur, Heap, PSRAM, Uptime. Flash gesamt fehlt, weil die Firmware-Belegung in KB den wichtigeren Diagnosehinweis liefert.
+    // Rechte Spalte: Firmware-Version, FW-Belegung, MCU, Größe von Flash und PSRAM, UART, Chiptemperatur, Heap, freier PSRAM, Laufzeit und Akku.
     const InfoRow rightRows[] = {
         {OKey::INFO_FIRMWARE, fwBuf},
         {OKey::INFO_FIRMWARE_SIZE, fwSizeBuf},
@@ -2958,7 +3029,7 @@ void Settings::drawPanelInfo(UiCanvas *spr)
                   COL_W - 2 * ROW_PAD_X, LINE, trenner);
     leftY += ROW_H;
 
-    // Letzte drei Zeilen links: NTP-Server, Sync und FTP
+    // Letzte zwei Zeilen links: NTP-Server und Sync
     for (const InfoRow &row : leftRowsBot)
     {
         drawInfoRow(LEFT_X, COL_W, leftY, row);
@@ -2973,25 +3044,31 @@ void Settings::drawPanelInfo(UiCanvas *spr)
         rightY += ROW_H;
     }
 
-    const int i2cY = WORK_H - I2C_BOTTOM_GAP - ROW_H;
+    const int i2cY = WORK_H - I2C_BOTTOM_GAP - L::Info::I2C_LINES * ROW_H;
     const char *i2cLabel = reinterpret_cast<const char *>(ot(OKey::INFO_I2C));
     const int i2cLabelW = spr->textWidth(i2cLabel) + 2 * HDR_PAD_X;
     spr->fillSmoothRoundRect(CONTENT_X, i2cY + L::Info::I2C_BADGE_Y, i2cLabelW, HDR_H, BTN_R, scaleColor(farbe(Rolle::EinSektionVerbindung), I2C_BADGE_COLOR_SCALE));
     spr->setTextDatum(ML_DATUM);
     spr->setTextColor(textHell);
     spr->drawString(i2cLabel, CONTENT_X + HDR_PAD_X, i2cY + L::Info::I2C_BADGE_Y + HDR_H / 2);
-    // Passt die Liste nicht in die Zeile, entfallen die Leerzeichen nach den Kommas. Rest wird am Zeilenende abgeschnitten.
+    // Beide Zeilen beginnen hinter dem Badge. Passt eine Liste nicht in ihre Zeile, entfallen die Leerzeichen nach den Kommas. Rest wird am Zeilenende abgeschnitten.
     const int i2cX = CONTENT_X + i2cLabelW + I2C_LABEL_GAP, i2cW = CONTENT_X + CONTENT_W - ROW_PAD_X - i2cX;
-    if (spr->textWidth(i2cBuf) > i2cW)
+    char *const i2cLines[L::Info::I2C_LINES] = {i2cInternalBuf, i2cPortABuf};
+    int i2cLineY = i2cY;
+    for (char *line : i2cLines)
     {
-        size_t out = 0;
-        for (size_t in = 0; i2cBuf[in]; ++in)
-            if (!(i2cBuf[in] == ' ' && in > 0 && i2cBuf[in - 1] == ','))
-                i2cBuf[out++] = i2cBuf[in];
-        i2cBuf[out] = '\0';
+        if (spr->textWidth(line) > i2cW)
+        {
+            size_t out = 0;
+            for (size_t in = 0; line[in]; ++in)
+                if (!(line[in] == ' ' && in > 0 && line[in - 1] == ','))
+                    line[out++] = line[in];
+            line[out] = '\0';
+        }
+        spr->setClipRect(i2cX, i2cLineY, i2cW, ROW_H);
+        spr->drawString(line, i2cX, i2cLineY + ROW_H / 2);
+        i2cLineY += ROW_H;
     }
-    spr->setClipRect(i2cX, i2cY, i2cW, ROW_H);
-    spr->drawString(i2cBuf, i2cX, i2cY + ROW_H / 2);
     spr->clearClipRect();
 
     spr->unloadFont();
@@ -3167,7 +3244,7 @@ void Settings::show(LangIndex language)
     // Beim Verlassen stellt der Aufrufer die gespeicherten Bildschirmwerte her, ein offener Entwurf gilt beim Wiedereintritt wieder als Vorschau.
     if (m_ready && (changedFields() & Screen))
         preview(RequestType::PreviewScreen);
-    if (m_ready && (changedFields() & Ukw))
+    if (m_ready && (changedFields() & (Ukw | Am)))
         preview(RequestType::PreviewUkw);
     redraw();
 }
@@ -3184,6 +3261,12 @@ void Settings::hide()
     m_message.close();
     m_modal = Modal::None;
     m_afterSave = AfterSave::None;
+    // Eine angefangene Bestätigung zum Ausschalten der PIN-Sperre endet auch mit dem Verlassen der Einstellungen.
+    if (m_confirmPinDisable)
+    {
+        m_confirmPinDisable = false;
+        resetPinEntry();
+    }
 }
 
 void Settings::invalidate()
@@ -3261,8 +3344,10 @@ void Settings::serviceRepeat(uint32_t now)
 {
     if (m_repeatId < 0)
         return;
-    const bool up = m_repeatId == UkwFreqPlus;
-    if (m_touchOwner != 1 || m_modal != Modal::None || m_pendingId || hit(m_repeatX, m_repeatY) != m_repeatId || m_draft.ukwKhz == (up ? UkwMaxKhz : UkwMinKhz))
+    const bool am = m_repeatId == AmFreqMinus || m_repeatId == AmFreqPlus;
+    const bool up = m_repeatId == UkwFreqPlus || m_repeatId == AmFreqPlus;
+    const bool atLimit = am ? m_draft.amKhz == (up ? AmDds::MaxKhz : AmDds::MinKhz) : m_draft.ukwKhz == (up ? UkwMaxKhz : UkwMinKhz);
+    if (m_touchOwner != 1 || m_modal != Modal::None || m_pendingId || hit(m_repeatX, m_repeatY) != m_repeatId || atLimit)
     {
         m_repeatId = -1;
         return;
@@ -3280,14 +3365,18 @@ void Settings::serviceRepeat(uint32_t now)
     const uint32_t due = 1 + (now - m_repeatAt) / interval;
     const int32_t steps = static_cast<int32_t>(std::min<uint32_t>(due, static_cast<uint32_t>(REPEAT_MAX_STEPS)));
     m_repeatAt = due > static_cast<uint32_t>(REPEAT_MAX_STEPS) ? now + interval : m_repeatAt + due * interval;
-    m_draft.ukwKhz = static_cast<uint32_t>(std::clamp<int32_t>(static_cast<int32_t>(m_draft.ukwKhz) + (up ? steps : -steps) * static_cast<int32_t>(UkwStepKhz), static_cast<int32_t>(UkwMinKhz), static_cast<int32_t>(UkwMaxKhz)));
+    if (am)
+        for (int32_t i = 0; i < steps; ++i)
+            m_draft.amKhz = up ? AmDds::stepUp(m_draft.amKhz) : AmDds::stepDown(m_draft.amKhz);
+    else
+        m_draft.ukwKhz = static_cast<uint32_t>(std::clamp<int32_t>(static_cast<int32_t>(m_draft.ukwKhz) + (up ? steps : -steps) * static_cast<int32_t>(UkwStepKhz), static_cast<int32_t>(UkwMinKhz), static_cast<int32_t>(UkwMaxKhz)));
     preview(RequestType::PreviewUkw);
     edited();
 }
 
 uint32_t Settings::panelFields() const
 {
-    static constexpr uint32_t fields[] = {15, 0, Ukw, Time | SecondHand, Windows, Language | SerialLogs, Pin | PinLock, SoundField, Appearance, Theme, Screen, 0};
+    static constexpr uint32_t fields[] = {15, 0, Ukw | Am, Time | SecondHand, Windows, Language | SerialLogs, Pin | PinLock, SoundField, Appearance, Theme, Screen, 0};
     static_assert(sizeof(fields) / sizeof(fields[0]) == PanelCount, "Eine Feldmaske je Seite in der Reihenfolge von Panel");
     return fields[static_cast<unsigned>(m_panel)];
 }
@@ -3500,12 +3589,16 @@ void Settings::drawPanel()
         break;
     case Panel::Ukw:
         drawPanelUkw(&m_work);
-        target(wifiToggleRect(0), UkwToggle, ukwEditable());
+        target(ukwToggleRect(false), UkwToggle, ukwEditable());
         target(ukwStepRect(0, false), UkwFreqMinus, ukwEditable());
         target(ukwStepRect(0, true), UkwFreqPlus, ukwEditable());
         target(ukwValueRect(0), UkwFreqEdit, ukwEditable());
         target(ukwStepRect(1, false), UkwPowerMinus, ukwEditable());
         target(ukwStepRect(1, true), UkwPowerPlus, ukwEditable());
+        target(ukwToggleRect(true), AmToggle, ukwEditable());
+        target(ukwStepRect(2, false), AmFreqMinus, ukwEditable());
+        target(ukwStepRect(2, true), AmFreqPlus, ukwEditable());
+        target(ukwValueRect(2), AmFreqEdit, ukwEditable());
         break;
     case Panel::Time:
         drawPanelTime(&m_work);
@@ -3859,7 +3952,7 @@ int Settings::stepperColToField(int col) const
 
 void Settings::preview(RequestType type)
 {
-    // Nur Klang und Bildschirmwerte übergeben, der Entwurf mit WLAN-Passwörtern bleibt in der Ansicht.
+    // Nur Klang-, Bildschirm-, UKW- und AM-Werte übergeben, der Entwurf mit WLAN-Passwörtern bleibt in der Ansicht.
     Request r;
     r.type = type;
     r.sound = m_soundDraft;
@@ -3869,6 +3962,8 @@ void Settings::preview(RequestType type)
     r.configuration.ukwEnabled = m_draft.ukwEnabled;
     r.configuration.ukwKhz = m_draft.ukwKhz;
     r.configuration.ukwPower = m_draft.ukwPower;
+    r.configuration.amMode = m_draft.amMode;
+    r.configuration.amKhz = m_draft.amKhz;
     if (!enqueue(r))
         notice(SettingsKey::QueueBusy);
     else
@@ -4170,6 +4265,22 @@ void Settings::activate(int id)
     if (id == UkwFreqEdit)
     {
         edit(Edit::UkwFrequency);
+        return;
+    }
+    if (id == AmToggle || id == AmFreqMinus || id == AmFreqPlus)
+    {
+        // Aus führt auf den gespeicherten Zustand zurück, solange der AM-Sender nie eingeschaltet war: Ein und wieder Aus ist dann keine Änderung.
+        if (id == AmToggle)
+            m_draft.amMode = m_draft.amMode == AmDds::ModeOn ? (m_baseline.amMode == AmDds::ModeUnused ? AmDds::ModeUnused : AmDds::ModeOff) : AmDds::ModeOn;
+        else
+            m_draft.amKhz = id == AmFreqPlus ? AmDds::stepUp(m_draft.amKhz) : AmDds::stepDown(m_draft.amKhz);
+        preview(RequestType::PreviewUkw);
+        edited();
+        return;
+    }
+    if (id == AmFreqEdit)
+    {
+        edit(Edit::AmFrequency);
         return;
     }
     if (id >= SelectProfile && id < SelectProfile + 3)
@@ -4518,7 +4629,7 @@ bool Settings::touch(Phase phase, int x, int y)
             activate(id);
             if (m_modal != Modal::None)
                 m_touchOwner = -1;
-            else if (id == UkwFreqMinus || id == UkwFreqPlus)
+            else if (id == UkwFreqMinus || id == UkwFreqPlus || id == AmFreqMinus || id == AmFreqPlus)
             {
                 m_repeatId = id;
                 m_repeatX = x;

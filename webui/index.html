@@ -4696,8 +4696,7 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
       const languageSelect = document.getElementById('languageSelect');
       if (languageSelect) languageSelect.value = currentLanguage;
 
-      // Dynamisch erzeugte Inhalte beim Sprachwechsel mit aktualisieren.
-      // Try/catch, weil manche Funktionen/Daten zur Initialisierungszeit noch nicht existieren.
+      // Dynamisch erzeugte Inhalte beim Sprachwechsel mitziehen. Jeder Aufruf steht in try/catch, weil manche Funktionen und Daten beim Start noch fehlen.
       try { if (typeof selectedSyncInterval !== 'undefined' && typeof selectSyncInterval === 'function') selectSyncInterval(selectedSyncInterval); } catch (e) {}
       try { if (typeof TIMEZONES !== 'undefined' && typeof renderTimezoneOptions === 'function') renderTimezoneOptions(TIMEZONES); } catch (e) {}
       try { if (typeof selectedTimezone !== 'undefined' && selectedTimezone) selectTimezone(selectedTimezone.region, selectedTimezone.posix); } catch (e) {}
@@ -5082,7 +5081,7 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
       return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
     }
 
-    /** @brief Löscht einen Ordner: Das Gerät zählt zuerst den Inhalt samt versteckter und Systemeinträge. Ein leerer Ordner wird wie eine Datei nach der einfachen Rückfrage gelöscht, sonst nennt die Rückfrage die Zahlen und das Gerät löscht den Ordner samt Inhalt. Der Stand steht im Größenfeld der eigenen Zeile, deren Knöpfe solange gesperrt sind, die Liste verschiebt sich dabei nicht. @param item Zeile des Ordners, fehlt sie, entfällt die Anzeige. */
+    /** @brief Löscht einen Ordner: Das Gerät zählt zuerst den Inhalt samt versteckter und Systemeinträge. Ein leerer Ordner wird wie eine Datei nach der einfachen Rückfrage gelöscht, sonst nennt die Rückfrage die Zahlen und das Gerät löscht den Ordner samt Inhalt. Der Stand steht im Größenfeld der eigenen Zeile, deren Buttons solange gesperrt sind, die Liste verschiebt sich dabei nicht. @param item Zeile des Ordners, fehlt sie, entfällt die Anzeige. */
     async function deleteFolder(name, path, item) {
       const status = item ? item.querySelector('.file-size') : null;
       const buttons = item ? [...item.querySelectorAll('button')] : [];
@@ -5661,10 +5660,11 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
       btnSet.textContent = t('js.sending');
 
       try {
+        // Der Browser lässt die Sekunden weg, wenn sie 0 sind. Das Gerät verlangt sie.
         const response = await fetch('/api/settime', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ datetime: input.value })
+          body: JSON.stringify({ datetime: input.value.length === 16 ? input.value + ':00' : input.value })
         });
 
         const result = await response.json();
@@ -5685,6 +5685,16 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
         btnSet.textContent = t('settings.setTime');
         btnSet.disabled = false;
       }
+    }
+
+    /** @brief Lädt nur die Revision der Einstellungen nach, die Eingabefelder bleiben unberührt. */
+    async function refreshSettingsRevision() {
+      try {
+        const response = await fetch('/api/settings', {cache: 'no-store'});
+        if (!response.ok) return;
+        const data = await response.json();
+        if (Number.isInteger(data.revision)) settingsRevision = data.revision;
+      } catch (error) { /* Ohne Antwort bleibt der alte Wert, das nächste Laden der Seite holt ihn nach */ }
     }
 
     async function loadCurrentSettings() {
@@ -6010,7 +6020,7 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
         if (!ntpServer) { alert(t('js.enterNtpServer')); return; }
 
         const hostname = document.getElementById('hostnameInput').value.trim();
-        if (hostname && !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,30}[A-Za-z0-9])?$/.test(hostname)) {
+        if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,30}[A-Za-z0-9])?$/.test(hostname)) {
           alert(t('js.invalidHostname')); return;
         }
 
@@ -7577,8 +7587,7 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
         }
       }
 
-      // Liste neu aufbauen, ohne Daten zu ändern. Wird beim Sprachwechsel
-      // aufgerufen, damit Leer-Slot-Texte und Button-Titles in der neuen Sprache erscheinen.
+      // Baut die Liste ohne Datenänderung neu auf, damit beim Sprachwechsel Texte freier Plätze und Button-Titel in der neuen Sprache erscheinen.
       function rebuild() { _buildList(); _updateListActive(); }
 
       return { init, setStation, getStation, refresh, updateStations, rebuild, setEyeStyle };
@@ -7624,7 +7633,7 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
             loadPresets();
           } else {
             let msg = t('js.unknownError');
-            try { const data = await response.json(); msg = data.error || msg; } catch (e) { /* ignore */ }
+            try { const data = await response.json(); msg = data.error || msg; } catch (e) { /* Antwort ohne JSON, der Standardtext bleibt */ }
             alert(t('js.error') + msg);
           }
         } catch (e) {
@@ -7632,7 +7641,7 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
         }
       });
 
-      // Senderliste als Datei sichern und zurückspielen
+      // Senderliste sortieren, als Datei sichern und zurückspielen
       document.getElementById('btnStationSort').addEventListener('click', StationSort.open);
       document.getElementById('btnStationBackup').addEventListener('click', backupStations);
       const stationRestoreInput = document.getElementById('stationRestoreInput');
@@ -7648,9 +7657,7 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
       document.getElementById('stationPrevBtn').addEventListener('click', () => changeStationRelative(-1));
       document.getElementById('stationNextBtn').addEventListener('click', () => changeStationRelative(+1));
 
-      // Sequenzielle Initialisierung:
-      // 1. Senderliste laden -> Skala aufbauen
-      // 2. Dann Status + Presets laden -> Sektion ein-/ausblenden
+      // Zuerst die Senderliste laden und die Skala aufbauen, danach Status und Favoriten, die den Abschnitt ein- oder ausblenden.
       try {
         await loadAllStationsRemote();
         await Promise.all([loadRemoteStatus(), loadPresets()]);
@@ -7666,7 +7673,7 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
       const knob = document.getElementById('volumeKnob');
       const knobValue = document.getElementById('knobValue');
 
-      const DEGREES_PER_UNIT = 10.8; // Grad/Einheit (~4 Umdrehungen für 0-100)
+      const DEGREES_PER_UNIT = 10.8; // Grad je Lautstärkestufe, 0 bis 100 sind drei Umdrehungen
 
       let accumulatedDelta = 0;
       let currentMarkerAngle = 0;
@@ -7700,7 +7707,7 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
 
         let delta = currentAngle - knobStartAngle;
 
-        // Wrap-around
+        // Sprung über 180 Grad ausgleichen
         if (delta > 180) delta -= 360;
         if (delta < -180) delta += 360;
 
@@ -7780,7 +7787,7 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
       const arcLength = (volume / 100) * 339.3;
       knobTrackFill.setAttribute('stroke-dasharray', `${arcLength} 339.3`);
 
-      // Stummschalttaste
+      // Stumm-Button
       if (muted) {
         muteBtn.classList.add('muted');
         muteBtn.textContent = '🔇';
@@ -7819,7 +7826,7 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
       const arcLength = (volume / 100) * 339.3;
       knobTrackFill.setAttribute('stroke-dasharray', `${arcLength} 339.3`);
 
-      // Stummschalttaste
+      // Stumm-Button
       if (muted) {
         muteBtn.classList.add('muted');
         muteBtn.textContent = '🔇';
@@ -7943,10 +7950,11 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
       }
       if (!allStationsRemote.length) return;
       const current = remoteState.stationId ?? 0;
-      const next = Math.max(0, Math.min(allStationsRemote.length - 1, current + delta));
-      if (next !== current) {
-        setStation(next);
-      }
+      // Leere Plätze überspringen, das Gerät weist sie ab. Am Listenende gibt es keinen Umlauf.
+      let next = current + delta;
+      while (next >= 0 && next < allStationsRemote.length && !allStationsRemote[next].url) next += delta;
+      if (next < 0 || next >= allStationsRemote.length) return;
+      setStation(next);
     }
 
     function resetEqualizerRetro() {
@@ -8247,7 +8255,7 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
         card.classList.add(cls);
       }
 
-      // Zeigt die vom Gerät gemeldete Wartezeit als Countdown, solange nimmt das Tastenfeld nichts an.
+      // Zeigt die vom Gerät gemeldete Wartezeit als Countdown, solange nimmt das Ziffernfeld nichts an.
       function showWait(seconds) {
         const prompt = document.getElementById('lockPrompt');
         waitUntil = Date.now() + seconds * 1000;
@@ -8396,6 +8404,8 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
             if (!changePin) {
               const status = await response.json();
               if (revision === statusRevision) applyStatus(status);
+              // Auch das Ausschalten der Sperre erhöht die Revision der Einstellungen, und die Seite bleibt dabei entsperrt. Ohne den neuen Wert gälte „Speichern & neu starten“ danach als veraltet.
+              if (!enable) await refreshSettingsRevision();
             }
             if (pinDialog.open) pinDialog.close();
           } else if (response.status === 403 && pinDialog.open) {
@@ -8510,7 +8520,7 @@ DISCLAIMER THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, 
         // Startzustand ist gesperrt (Overlay per CSS sichtbar), Body-Scroll sperren
         document.body.classList.add('locked');
 
-        // Den PIN-Modus fragt der Browser beim Laden ab. Bei eingeschalteter Sperre antwortet das Radio ohne Anmeldung mit 401, das Tastenfeld erscheint.
+        // Den PIN-Modus fragt der Browser beim Laden ab. Bei eingeschalteter Sperre antwortet das Radio ohne Anmeldung mit 401, das Ziffernfeld erscheint.
         fetch('/api/settings', {cache: 'no-store'})
           .then(res => res.ok ? res.json() : {pinLockEnabled: true})
           .then(data => setInitialMode(data.pinLockEnabled !== false))

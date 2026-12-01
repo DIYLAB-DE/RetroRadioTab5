@@ -667,7 +667,7 @@ namespace BtFm
     class Modulator
     {
     public:
-        /** @param bus I2C-Zugriff. @param log Logzeilen, nullptr ohne Log. */
+        /** @brief Bindet die Zustandsmaschine an Bus und Log, ohne Buszugriff. @param bus I2C-Zugriff. @param log Logzeilen, nullptr ohne Log. */
         Modulator(Bus &bus, LogLine log) : m_bus(bus), m_log(log)
         {
         }

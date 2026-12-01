@@ -333,6 +333,8 @@ bool FtpSession::finish(Outcome result, Kind close, Status card, const char *com
     m_passive = false;
     m_env.release();
     m_transfer = Transfer::None;
+    // Die Übertragung lief innerhalb eines Befehls, ohne neuen Zeitpunkt träfe die Leerlauffrist jede Übertragung, die länger dauert als sie.
+    m_lastActivity = m_env.now();
     m_textUsed = 0;
     const char *text = "226 Transfer complete.\r\n";
     bool open = true;

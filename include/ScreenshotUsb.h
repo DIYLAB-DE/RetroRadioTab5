@@ -27,7 +27,7 @@ public:
     }
 
 private:
-    static constexpr uint32_t Width = 1280, Height = 720, Pixels = Width * Height;
+    static constexpr uint32_t Width = 1280, Height = 720, Pixels = Width * Height; ///< Maße der Aufnahme und Pixelzahl
     uint16_t *m_pixels = nullptr;                      ///< Aufnahmeplatz, gehört dem Aufrufer
     uint32_t m_id = 0, m_position = 0, m_started = 0;  ///< Aufnahmenummer, nächstes Pixel der Übertragung, Startzeit in ms
     bool m_active = false, m_header = false;           ///< Übertragung läuft, Kopfzeile fehlt noch

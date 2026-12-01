@@ -4,6 +4,7 @@
 #include "StringUtils.h"
 #include "fonts/ComfortaaBold21.h"
 #include "fonts/ComfortaaBold27.h"
+#include "fonts/ComfortaaBold36.h"
 #include "fonts/LeagueGothicCond51.h"
 #include <algorithm>
 #include <cmath>
@@ -173,7 +174,7 @@ const SettingsKeyDef SettingsKeyboard::LAYOUT_UPPERCASE[SettingsKeyboard::Layout
     {
         K("°", "°", 1.0f),
         K("!", "!", 1.0f),
-        K("\\", "\\", 1.0f),
+        K("\"", "\"", 1.0f),
         K("§", "§", 1.0f),
         K("$", "$", 1.0f),
         K("%", "%", 1.0f),
@@ -461,7 +462,7 @@ const SettingsKeyDef SettingsKeyboard::LAYOUT_EN_LOWERCASE[SettingsKeyboard::Lay
         K("m", "m", 1.0f),
         K(",", ",", 1.0f),
         K(".", ".", 1.0f),
-        K("-", "-", 1.0f),
+        K("/", "/", 1.0f),
         K_R("^SHIFT:36^", "SHIFT", 1.5f),
         K_END},
     // 5. Zeile
@@ -537,7 +538,7 @@ const SettingsKeyDef SettingsKeyboard::LAYOUT_EN_UPPERCASE[SettingsKeyboard::Lay
         K("M", "M", 1.0f),
         K(";", ";", 1.0f),
         K(":", ":", 1.0f),
-        K("_", "_", 1.0f),
+        K("?", "?", 1.0f),
         K_R("^SHIFT:36^", "SHIFT", 1.5f),
         K_END},
     // 5. Zeile
@@ -599,7 +600,7 @@ const SettingsKeyDef SettingsKeyboard::LAYOUT_EN_SYMBOLS_LOWERCASE[SettingsKeybo
         K("l", "l", 1.0f),
         K("ö", "ö", 1.0f),
         K("ä", "ä", 1.0f),
-        K("\\", "\\", 1.0f),
+        K("#", "#", 1.0f),
         K_END},
     // 4. Zeile
     {
@@ -611,9 +612,9 @@ const SettingsKeyDef SettingsKeyboard::LAYOUT_EN_SYMBOLS_LOWERCASE[SettingsKeybo
         K("b", "b", 1.0f),
         K("n", "n", 1.0f),
         K("m", "m", 1.0f),
-        K(",", ",", 1.0f),
-        K(".", ".", 1.0f),
-        K("-", "-", 1.0f),
+        K("<", "<", 1.0f),
+        K(">", ">", 1.0f),
+        K("|", "|", 1.0f),
         K_R("^SHIFT:36^", "SHIFT", 1.5f),
         K_END},
     // 5. Zeile
@@ -687,9 +688,9 @@ const SettingsKeyDef SettingsKeyboard::LAYOUT_EN_SYMBOLS_UPPERCASE[SettingsKeybo
         K("B", "B", 1.0f),
         K("N", "N", 1.0f),
         K("M", "M", 1.0f),
-        K(";", ";", 1.0f),
-        K(":", ":", 1.0f),
-        K("_", "_", 1.0f),
+        K("<", "<", 1.0f),
+        K(">", ">", 1.0f),
+        K("|", "|", 1.0f),
         K_R("^SHIFT:36^", "SHIFT", 1.5f),
         K_END},
     // 5. Zeile
@@ -711,7 +712,7 @@ const SettingsKeyDef SettingsKeyboard::LAYOUT_EN_SYMBOLS_UPPERCASE[SettingsKeybo
 #undef K_ICON_C
 #undef K_END
 
-// Eingabelebenzyklus
+// Lebenszyklus der Eingabe
 
 bool SettingsKeyboard::open(const char *title, const char *initial, size_t maxBytes, Mode mode, LangIndex language)
 {
@@ -902,7 +903,8 @@ SettingsUi::Rect SettingsKeyboard::drawKey(UiCanvas &c, int index) const
         const auto &d = *key.definition;
         r = key.rect;
         c.fillRect(r.x, r.y, r.w, r.h, grund);
-        dialogButton(c, r, d.label, grund, keyColor(d.action), farbe(d.labelRolle), m_pressed == index, ComfortaaBold27, d.labelDatum);
+        // Beschriftung in 36 statt im 1,5-fachen der Originalschrift 18: In 27 ist sie auf dem 5-Zoll-Display schwer abzulesen.
+        dialogButton(c, r, d.label, grund, keyColor(d.action), farbe(d.labelRolle), m_pressed == index, ComfortaaBold36, d.labelDatum);
     }
     c.unloadFont();
     return r;
@@ -1355,7 +1357,8 @@ SettingsWifiList::Result SettingsWifiList::touch(Phase phase, int x, int y)
         if (m_listContact)
         {
             const int index = m_scroll + (y - list.y) / N::ROW_H;
-            if (index < static_cast<int>(m_count))
+            // Die Liste ist etwas höher als ihre gezeichneten Zeilen, ein Tipp in den Rest darf keine unsichtbare Zeile wählen.
+            if (index < static_cast<int>(m_count) && index < m_scroll + static_cast<int>(PageSize))
                 m_selected = index;
         }
     }

@@ -459,7 +459,7 @@ void FtpStore::rename(Job &job)
     if (!WebValidation::path(job.target, false) || !strcmp(job.path, "/"))
         return;
     const size_t length = strlen(job.path);
-    if (!strncmp(job.target, job.path, length) && job.target[length] == '/')
+    if (!strncasecmp(job.target, job.path, length) && job.target[length] == '/')
         return;
     Entry entry;
     job.status = stat(job.path, entry);
