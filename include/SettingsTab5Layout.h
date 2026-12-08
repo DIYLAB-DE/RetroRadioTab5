@@ -246,16 +246,15 @@ namespace SettingsTab5Layout
         constexpr int HINT3_Y = ROW3_Y + Appearance::HINT_DY;   ///< Hinweis darunter, endet wie auf der Anzeige-Seite auf der Inhaltskante
     }
 
-    /** @brief UKW und AM (ohne Vorbild im Original) in zwei Hälften: je eine Senderzeile wie ein WLAN-Profil mit Schalter, darunter die Werte als Klangzeilen (Beschriftung, Minus, Wert, Plus). Oben der UKW-Sender mit Frequenz, Leistung und Modulatorzeile, mit Abstand darunter der AM-Sender mit Frequenz, am Ende ein Hinweis für beide. */
+    /** @brief UKW und AM (ohne Vorbild im Original) in zwei Hälften: je eine Senderzeile wie ein WLAN-Profil mit Schalter, darunter die Werte als Klangzeilen (Beschriftung, Minus, Wert, Plus). Oben der UKW-Sender mit Frequenz, Leistung und dem RDS-Namen, mit Abstand darunter der AM-Sender mit Frequenz bis zur Inhaltskante. */
     namespace Ukw
     {
         constexpr int ROW1_Y = Wifi::ROW_H + Wifi::ROW_GAP;                 ///< 81: Frequenzzeile des UKW-Senders, Abstand zur Senderzeile wie zwischen zwei WLAN-Profilen
         constexpr int ROW2_Y = ROW1_Y + Sound::ROW_H + Sound::ROW_GAP;      ///< 155: Leistungszeile, Abstand wie zwischen zwei Klangzeilen
-        constexpr int HINT1_Y = ROW2_Y + Sound::ROW_H + 6;                  ///< 227: Modulatorzeile mit Chip, RDS und Rate
-        constexpr int AM_Y = HINT1_Y + Appearance::HINT_H + 26;             ///< 285: Senderzeile des AM-Senders, der Abstand zur Modulatorzeile trennt die beiden Hälften
-        constexpr int AM_ROW_Y = AM_Y + Wifi::ROW_H + Wifi::ROW_GAP;        ///< 366: Frequenzzeile des AM-Senders
-        constexpr int HINT2_Y = Content::H - Appearance::HINT_H;            ///< 444: Hinweis für beide Sender, endet auf der Inhaltskante
-        static_assert(AM_ROW_Y + Sound::ROW_H + 12 <= HINT2_Y, "Der Hinweis steht unter der Frequenzzeile des AM-Senders");
+        constexpr int AM_ROW_Y = Content::H - Sound::ROW_H;                 ///< 410: Frequenzzeile des AM-Senders, endet auf der Inhaltskante
+        constexpr int AM_Y = AM_ROW_Y - Wifi::ROW_H - Wifi::ROW_GAP;        ///< 329: Senderzeile des AM-Senders
+        constexpr int RDS_Y = (ROW2_Y + Sound::ROW_H + AM_Y - Sound::ROW_H) / 2; ///< 242: Zeile des RDS-Namens, so hoch wie eine Klangzeile und mittig zwischen Leistung und AM-Senderzeile
+        static_assert(RDS_Y - ROW2_Y - Sound::ROW_H >= 2 * Sound::ROW_GAP, "Die RDS-Zeile setzt sich von der Leistung ab");
     }
 
     /** @brief Info: zwei Spalten mit Kopf und Zeilen, darunter die zwei I2C-Zeilen. */

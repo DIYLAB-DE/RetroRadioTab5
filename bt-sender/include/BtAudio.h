@@ -481,7 +481,7 @@ namespace BtAudio
             setRate(OutputRate);
         }
 
-        /** @brief Trägt die Abtastrate in den Kanalstatus ein und beginnt einen neuen Block. Bits 24 bis 27, Bit 24 zuerst: 44,1 kHz 0000, 48 kHz 0100, 32 kHz 1100, sonst 0001 (nicht angegeben). */
+        /** @brief Trägt die Abtastrate in den Kanalstatus ein und beginnt einen neuen Block. Bits 24 bis 27, Bit 24 zuerst: 44,1 kHz 0000, 48 kHz 0100, 32 kHz 1100, sonst 1000 (nicht angegeben, IEC 60958-3). */
         void setRate(uint32_t rate)
         {
             std::fill(m_status, m_status + sizeof(m_status), 0);
@@ -489,7 +489,7 @@ namespace BtAudio
             m_status[0] = 0x04;
             m_status[3] = rate == 44100 ? 0x0 : rate == 48000 ? 0x2
                                             : rate == 32000   ? 0x3
-                                                              : 0x8;
+                                                              : 0x1;
             m_frame = 0;
             m_level = false;
         }

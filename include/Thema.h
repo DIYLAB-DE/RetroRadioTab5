@@ -95,6 +95,7 @@ enum class Rolle : uint8_t
     SDBadgeMp3, ///< Format-Marke MP3
     SDBadgeFlac, ///< Format-Marke FLAC
     SDBadgeOgg, ///< Format-Marke OGG
+    SDBadgeWav, ///< Format-Marke WAV
     SDBadgeAac, ///< Format-Marke AAC/M4A und andere
     SDBadgeText, ///< Schrift auf den Format-Marken
     SDBadgeBitrate, ///< Marke der Bitrate
@@ -379,6 +380,7 @@ inline constexpr RollenWert RetroWerte[] = {
     {Rolle::SDBadgeMp3, 0x5370},
     {Rolle::SDBadgeFlac, 0x07E0},
     {Rolle::SDBadgeOgg, 0xF81F},
+    {Rolle::SDBadgeWav, 0xFD20},
     {Rolle::SDBadgeAac, 0x7BEF},
     {Rolle::SDBadgeText, 0x0000},
     {Rolle::SDBadgeBitrate, 0x6C64},
@@ -831,6 +833,7 @@ constexpr uint32_t modernWert(Rolle rolle, const ModernFarben &farben)
     case Rolle::MainStatusDst:
     case Rolle::SperreTasteLoeschen:
     case Rolle::SperrePulsLoeschen:
+    case Rolle::SDBadgeWav:
     case Rolle::VisPegelOrange:
         return grundfarbe(ModernFarbe::Orange);
     case Rolle::GemHinweis:
@@ -1100,6 +1103,7 @@ constexpr uint32_t ePaperWert(Rolle rolle)
     case Rolle::SDBadgeMp3:
     case Rolle::SDBadgeFlac:
     case Rolle::SDBadgeOgg:
+    case Rolle::SDBadgeWav:
     case Rolle::SDBadgeAac:
     case Rolle::SDBadgeBitrate:
     case Rolle::SDCoverInitialen:

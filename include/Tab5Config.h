@@ -43,7 +43,7 @@ namespace Tab5Config
     bool savePinLock(bool enabled);
     /** @brief Schreibt nur die Gangart des Sekundenzeigers nach rr_tab5/secHand_v1, einen einzelnen NVS-Eintrag. config_v2 bleibt unberührt. @param sweep true schleichend, false Sekundenschritte. @return false bei NVS-Fehler. */
     bool saveSecondHand(bool sweep);
-    /** @brief Schreibt Konfiguration, PIN und Klang atomar nach rr_tab5/config_v2, die Logfreigabe zusätzlich nach logs_v1, die PIN-Sperre nach pinLockOn, den Sekundenzeiger nach secHand_v1 und den AM-Sender nach am_v1. config_v1 bleibt erhalten. */
+    /** @brief Schreibt Konfiguration, PIN und Klang atomar nach rr_tab5/config_v2, die Logfreigabe zusätzlich nach logs_v1, die PIN-Sperre nach pinLockOn, den Sekundenzeiger nach secHand_v1, den AM-Sender nach am_v1 und den festen RDS-Namen nach rds_v1. config_v1 bleibt erhalten. */
     bool save(const Settings::Configuration &config, uint64_t revision, const Extras &extras);
 
     /** @brief Lädt die Grundfarben von Modern aus rr_tab5/modern_v1. Fehlt der Eintrag oder ist er ungültig, gelten die Vorgaben. Gelöscht wird nichts. @param farben Ziel. Grund und Fläche tragen immer ihre Vorgabe. @param report false unterdrückt die Warnung bei einem ungültigen Eintrag. @return true, wenn ein gültiger Eintrag geladen wurde. */

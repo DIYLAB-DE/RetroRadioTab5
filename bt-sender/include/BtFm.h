@@ -422,14 +422,14 @@ namespace BtFm
             return true;
         }
 
-        /** @brief Übernimmt den Radiotext: bis 64 RDS-Zeichen, ein kürzerer endet mit CR und füllt seine letzte Gruppe mit Leerzeichen. Ein leerer Text schaltet die Gruppen 2A ab. Jede Änderung kippt das A/B-Bit, damit Empfänger den alten Text verwerfen. @return true, wenn er sich geändert hat. */
+        /** @brief Übernimmt den Radiotext: bis 64 RDS-Zeichen, ein kürzerer endet mit CR und füllt seine letzte Gruppe mit Leerzeichen. Ein leerer Text geht als eine Gruppe mit CR hinaus, damit Empfänger den alten Text löschen, statt ihn stehen zu lassen. Jede Änderung setzt das A/B-Bit gegen das der zuletzt gesendeten Gruppe 2A: Empfänger verwerfen den alten Text nur, wenn sie das Bit umspringen sehen, und zwei Änderungen ohne gesendete Gruppe dazwischen dürfen es nicht zurückkippen. @return true, wenn er sich geändert hat. */
         bool setRt(const char *utf8)
         {
             uint8_t rt[RtChars];
             size_t used = toRds(utf8, rt, RtChars);
             if (used < RtChars)
                 rt[used++] = RdsCr;
-            const uint8_t segments = static_cast<uint8_t>(utf8[0] ? (used + 3) / 4 : 0);
+            const uint8_t segments = static_cast<uint8_t>((used + 3) / 4);
             const size_t padded = segments * 4;
             memset(rt + used, ' ', RtChars - used);
             if (segments == m_rtSegments && memcmp(rt, m_rt, padded) == 0)
@@ -437,11 +437,11 @@ namespace BtFm
             memcpy(m_rt, rt, RtChars);
             m_rtSegments = segments;
             m_rtSegment = 0;
-            m_ab = !m_ab;
+            m_ab = !m_abSent;
             return true;
         }
 
-        /** @brief Liefert die nächste Gruppe als vier Informationswörter: abwechselnd 0A und 2A, ohne Radiotext nur 0A. */
+        /** @brief Liefert die nächste Gruppe als vier Informationswörter: abwechselnd 0A und 2A, solange nie ein Radiotext kam nur 0A. Merkt sich das A/B-Bit jeder gelieferten Gruppe 2A. */
         void next(uint16_t (&blocks)[4])
         {
             blocks[0] = Pi;
@@ -460,6 +460,7 @@ namespace BtFm
                 m_rtSegment = static_cast<uint8_t>((m_rtSegment + 1) % m_rtSegments);
                 // Gruppe 2A: Typ 2, TP 0, PTY, A/B-Bit, Adresse des Viererblocks.
                 blocks[1] = static_cast<uint16_t>(0x2000 | (static_cast<uint16_t>(Pty) << 5) | (m_ab ? 0x0010 : 0) | segment);
+                m_abSent = m_ab;
                 blocks[2] = static_cast<uint16_t>((m_rt[4 * segment] << 8) | m_rt[4 * segment + 1]);
                 blocks[3] = static_cast<uint16_t>((m_rt[4 * segment + 2] << 8) | m_rt[4 * segment + 3]);
             }
@@ -472,7 +473,7 @@ namespace BtFm
             return m_ps;
         }
 
-        /** @brief Gruppen 2A je Durchlauf des Radiotexts, 0 ohne Text. */
+        /** @brief Gruppen 2A je Durchlauf des Radiotexts, 0 solange nie ein Radiotext kam, 1 bei leerem Text. */
         uint8_t rtSegments() const
         {
             return m_rtSegments;
@@ -490,7 +491,8 @@ namespace BtFm
         uint8_t m_rtSegments = 0;                                         ///< Gruppen 2A je Durchlauf
         uint8_t m_psSegment = 0;                                          ///< Nächstes Zeichenpaar
         uint8_t m_rtSegment = 0;                                          ///< Nächster Viererblock
-        bool m_ab = false;                                                ///< A/B-Bit
+        bool m_ab = false;                                                ///< A/B-Bit des aktuellen Radiotexts
+        bool m_abSent = false;                                            ///< A/B-Bit der zuletzt gelieferten Gruppe 2A
         bool m_rtTurn = false;                                            ///< Die nächste Gruppe ist 2A
     };
 
@@ -580,6 +582,12 @@ namespace BtFm
             const bool was = m_valid;
             m_valid = false;
             return was;
+        }
+
+        /** @brief Gibt die zuletzt gelieferte Minute wieder frei, wenn ihre Gruppe nicht beim Chip ankam. take() liefert sie dann erneut, solange sie nicht um ClockLateMs verpasst ist. */
+        void forget()
+        {
+            m_sentMinute = UINT32_MAX;
         }
 
         /** @brief Die Uhr ist gestellt. */
@@ -1139,6 +1147,7 @@ namespace BtFm
                 m_muteWanted = true;
                 m_rateDirty = false;
                 m_unmuteNotBeforeMs = nowMs + RateMuteMs;
+                m_rateSettling = true;
                 if (rateSupported())
                     say("UKW Rate %lu Hz", static_cast<unsigned long>(m_rate));
                 else
@@ -1150,7 +1159,10 @@ namespace BtFm
         /** @brief Führt das Stummbit nach: stumm, solange das Tab5 es will, der Sender nicht läuft, die Rate nicht passt oder ein Ratenwechsel jünger als RateMuteMs ist. */
         bool applyMute(uint32_t nowMs)
         {
-            const bool muted = m_tab5Muted || m_state != State::On || !rateSupported() || static_cast<int32_t>(nowMs - m_unmuteNotBeforeMs) < 0;
+            // Der Zeitpunkt zählt nur bis zum ersten Durchlauf nach seinem Ablauf. Ohne neuen Ratenwechsel wäre der Vergleich sonst nach 2^31 ms (rund 24,9 Tagen) wieder negativ und der Sender stumm.
+            if (m_rateSettling && static_cast<int32_t>(nowMs - m_unmuteNotBeforeMs) >= 0)
+                m_rateSettling = false;
+            const bool muted = m_tab5Muted || m_state != State::On || !rateSupported() || m_rateSettling;
             if (muted == m_muteWanted)
                 return true;
             if (!writeReg(AnaCtl1, anaWord(muted)))
@@ -1186,12 +1198,18 @@ namespace BtFm
                 }
                 if (!m_bus.write(Rds0, bytes, sizeof(bytes)))
                 {
+                    if (clock)
+                        m_clock.forget();
                     fail("RDS-Puffer");
                     return;
                 }
                 m_errorRun = 0;
                 if (!writeReg(System2, static_cast<uint8_t>(m_system2 ^ System2RdsTxRdy)))
+                {
+                    if (clock)
+                        m_clock.forget();
                     return;
+                }
                 if (clock)
                 {
                     ++m_clockGroups;
@@ -1265,7 +1283,8 @@ namespace BtFm
         uint32_t m_clockGroups = 0;           ///< Übergebene Gruppen 4A
         uint32_t m_probeAtMs = 0;             ///< Zeit der letzten Suche
         uint32_t m_stateAtMs = 0;             ///< Beginn des aktuellen Zustands
-        uint32_t m_unmuteNotBeforeMs = 0;     ///< Frühestes Einblenden nach einem Ratenwechsel
+        uint32_t m_unmuteNotBeforeMs = 0;     ///< Frühestes Einblenden nach einem Ratenwechsel, gilt nur bei m_rateSettling
+        bool m_rateSettling = false;          ///< Ein Ratenwechsel ist jünger als RateMuteMs
         uint32_t m_rdsAtMs = 0;               ///< Übergabe der laufenden Gruppe
         uint32_t m_rdsPollAtMs = 0;           ///< Letzte STATUS2-Abfrage
     };

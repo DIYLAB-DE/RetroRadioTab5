@@ -773,7 +773,8 @@ void SdPlayer::drawDigitalClock(UiCanvas *sprite, int &lastDrawnSecond, int32_t 
     const uint16_t colorTrack = farbe(Rolle::UhrDigitalSpur);
     const uint16_t colorText = farbe(Rolle::UhrDigitalZiffern);
 
-    const int SPRITE_WIDTH = sprite->width();
+    // Mit Akku steht dessen Symbol wie im Radio gleich rechts neben dem Sprite, Balken und Restzeit rücken deshalb im Sprite nach links.
+    const int SPRITE_WIDTH = sprite->width() - (m_state.battery.present ? NL::Battery::CLOCK_INSET : 0);
     const int SPRITE_HEIGHT = sprite->height();
     const float cy = SPRITE_HEIGHT / 2.0f;
 
@@ -880,7 +881,7 @@ void SdPlayer::drawBattery(bool fresh)
     const uint16_t ground = farbe(Rolle::GemGrund);
     m_battery.clear(ground);
     BatteryIcon::draw(m_battery, 0, 0, BatteryIcon::Upright, battery, farbe(Rolle::UhrDigitalZiffern), ground);
-    present(m_battery, SL::Battery::X, SL::Battery::Y);
+    present(m_battery, m_visualizer->mode() == VisMode::VIS_GONIO ? SL::Battery::GONIO_X : SL::Battery::X, SL::Battery::Y);
 }
 
 void SdPlayer::drawMetaText(bool init, const char *first, const char *second, uint16_t firstColor, uint16_t secondColor, uint16_t separatorColor, const char *separator, int reservedPixels, uint16_t backgroundColor)
@@ -1305,19 +1306,20 @@ bool SdPlayer::prepareGraphics()
     m_muteIcon = IconShapes::draw(IconId::Mute, farbe(Rolle::GemStummSymbol), farbe(Rolle::GemGrund), NL::Knob::MUTE_ICON_SCALE);
     if (!m_emptyFolderIcon || !m_muteIcon)
         return false;
-    const Hit hits[] = {Hit::Previous, Hit::Play, Hit::Pause, Hit::Stop, Hit::Next, Hit::Browse, Hit::Clear, Hit::Reset, Hit::Power};
+    const Hit hits[] = {Hit::Previous, Hit::Play, Hit::Pause, Hit::Stop, Hit::Next, Hit::Browse, Hit::Clear, Hit::Reset, Hit::Power, Hit::Shuffle};
     // Die Symbole werden vektoriell in 48 Pixeln gezeichnet, das Original nutzt 32
-    // Stopp trägt die Farbe Gem.Warnung, das Haus Gem.HausSymbol, Ordner, Papierkorb und Zurücksetzen Gem.Akzent, je als Hexzahl im Etikett. initButton kopiert die Etiketten.
+    // Stopp trägt die Farbe Gem.Warnung, das Haus Gem.HausSymbol, Ordner, Papierkorb, Zurücksetzen und Shuffle Gem.Akzent, je als Hexzahl im Etikett. initButton kopiert die Etiketten. Shuffle färbt drawControls nach dem Zustand um.
     // Die untere Reihe nutzt Gem.TextGedaempft als Textfarbe, ihr gedrückter Rahmen gleicht so dem des Radios.
-    char stop[24], browse[24], clear[24], reset[24], home[24];
+    char stop[24], browse[24], clear[24], reset[24], home[24], shuffle[24];
     snprintf(stop, sizeof(stop), "^STOP:48:%04X^", farbe(Rolle::GemWarnung));
     snprintf(browse, sizeof(browse), "^OPEN:48:%04X^", farbe(Rolle::GemAkzent));
     snprintf(clear, sizeof(clear), "^TRASH:48:%04X^", farbe(Rolle::GemAkzent));
     snprintf(reset, sizeof(reset), "^RESET:48:%04X^", farbe(Rolle::GemAkzent));
     snprintf(home, sizeof(home), "^HOME:48:%04X^", farbe(Rolle::GemHausSymbol));
-    const char *labels[] = {"^SKIPB:48^", "^PLAY:48^", "^PAUSE:48^", stop, "^SKIPF:48^", browse, clear, reset, home};
+    snprintf(shuffle, sizeof(shuffle), "^SHUFFLE:48:%04X^", farbe(Rolle::GemAkzent));
+    const char *labels[] = {"^SKIPB:48^", "^PLAY:48^", "^PAUSE:48^", stop, "^SKIPF:48^", browse, clear, reset, home, shuffle};
     const uint16_t outline = farbe(Rolle::GemRahmen), fill = farbe(Rolle::GemTastenFlaeche), symbol = farbe(Rolle::GemAkzent), text = farbe(Rolle::GemTextGedaempft);
-    for (int i = 0; i < 9; ++i)
+    for (int i = 0; i < 10; ++i)
     {
         const auto b = bounds(hits[i]);
         m_buttons[i].initButton(&m_scene, b.x + b.w / 2, b.y + b.h / 2, b.w, b.h, SL::Transport::RADIUS, outline, fill, i < 5 ? symbol : text, labels[i], nullptr);

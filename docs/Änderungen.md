@@ -4,6 +4,30 @@
 
 Hier steht, was sich von Version zu Version ändert, die neueste Version steht oben. Jede Version erscheint als [Release auf GitHub](https://github.com/DIYLAB-DE/RetroRadioTab5/releases) mit eigener Nummer. Die Nummer zeigt das Tab5 unter Einstellungen -> Info & Neustart und die Weboberfläche im Abschnitt System. Sie ändert sich nur mit einem neuen Release, auch wenn Du die Firmware selbst baust.
 
+## v26.12.8 vom 08.12.2026
+
+Das vierte reguläre Release, [v26.12.8 auf GitHub](https://github.com/DIYLAB-DE/RetroRadioTab5/releases/tag/v26.12.8). **Wer den Bluetooth-Sender nutzt, flasht den Pico mit der Firmware 5.9** ([Pico flashen](Bluetooth-Sender.md#pico-flashen)). Die Korrekturen am Bluetooth-Sender und am Radiotext stecken in seiner Firmware, Web-Flasher und Upload des Tab5 übertragen sie nicht.
+
+### Neu
+
+- Neu: Der SD-Player hat links neben dem Ordnersymbol einen Shuffle-Button. Ein Tipp spielt ohne vorherige Auswahl zufällige Titel von der ganzen Karte. Der Player würfelt sich dafür Ordner für Ordner bis zu einem Titel durch und hängt ihn an die Playlist, der nächste liegt schon bereit. Lässt sich ein Titel nicht abspielen, geht es mit dem nächsten weiter. Ein zweiter Tipp, **Stop**, der **Papierkorb** oder das Verlassen des Players beenden die Zufallswiedergabe ([Zufallswiedergabe](Radio-und-Musik.md#zufallswiedergabe)).
+- Neu: Der SD-Player spielt jetzt WAV-Dateien, auch mit 96 kHz. Der Dateidialog zeigt sie, die Formatmarke WAV ist orange, und die Bitrate steht ungerundet daneben.
+- Neu: Auf der Seite **Einstellungen -> UKW/AM** gibst Du nach einem Tipp auf das Feld mit dem Stift einen festen RDS-Namen mit bis zu acht Zeichen ein. Radios zeigen ihn statt des gekürzten Sendernamens, auch beim SD-Player. Bleibt das Feld leer, gilt wie bisher der Name der Radiostation ([UKW-Modulator](Bluetooth-Sender.md#ukw-modulator)).
+
+### Geändert
+
+- Geändert: Auf der Seite **Einstellungen -> UKW/AM** stehen Chip und RDS-Fähigkeit jetzt rechts neben **UKW-Sender**. Der Hinweis auf die gesetzlichen Bestimmungen steht nicht mehr auf der Seite, sondern in der Anleitung.
+- Geändert: RetroRadioTab5 verwendet die Audio-Bibliothek [audio-lite](https://github.com/DIYLAB-DE/audio-lite) in Version 0.4.1 statt 0.2.0. PlatformIO lädt die neue Version beim nächsten Build von selbst. Die Tontakte kommen jetzt aus dem Audio-Takterzeuger (APLL) des Tab5 und werden ganzzahlig geteilt. Im SD-Player liest ein eigener Task die Datei in großen Blöcken, und das Beenden einer pausierten Wiedergabe schließt die Datei wieder.
+
+### Behoben
+
+- Behoben: Nach einem Senderwechsel bleiben am UKW-Radio keine Reste des alten Radiotexts mehr stehen. Sendet ein Sender keinen Titel, verschwindet der Titel des vorigen Senders. Dafür braucht es die Pico-Firmware 5.9.
+- Behoben: Der UKW-Sender schaltet sich nach rund 25 Tagen Dauerbetrieb nicht mehr von selbst stumm (Pico-Firmware 5.9).
+- Behoben: Der Bluetooth-Sender verbindet sich nur noch mit dem gewählten Gerät und nach dem Trennen nicht mehr verspätet (Pico-Firmware 5.9).
+- Behoben: Die Uhrzeit im RDS fällt nach einer kurzen Störung nicht mehr für eine Minute aus (Pico-Firmware 5.9).
+- Behoben: Bei ungewöhnlichen Abtastraten meldet der optische Ausgang dem Empfänger „nicht angegeben“ statt 88,2 kHz (Pico-Firmware 5.9).
+- Behoben: Der Mastertakt an Kontakt 9 (G19) hat jetzt eine gleichmäßige Periode. Bisher sprang sie zwischen 75 und 100 ns, und ein DAC an diesem Takt klang verzerrt.
+
 ## v26.12.1 vom 01.12.2026
 
 Das dritte reguläre Release, [v26.12.1 auf GitHub](https://github.com/DIYLAB-DE/RetroRadioTab5/releases/tag/v26.12.1). Der Bluetooth-Sender (Pico) braucht kein Update, seine Firmware bleibt bei 5.7.

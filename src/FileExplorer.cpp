@@ -105,7 +105,7 @@ bool FileExplorer::supportedName(const char *name)
     const char *extension = name ? strrchr(name, '.') : nullptr;
     if (!extension)
         return false;
-    return !strcasecmp(extension, ".mp3") || !strcasecmp(extension, ".aac") || !strcasecmp(extension, ".flac") || !strcasecmp(extension, ".m4a") || !strcasecmp(extension, ".ogg");
+    return !strcasecmp(extension, ".mp3") || !strcasecmp(extension, ".aac") || !strcasecmp(extension, ".flac") || !strcasecmp(extension, ".m4a") || !strcasecmp(extension, ".ogg") || !strcasecmp(extension, ".wav");
 }
 
 bool FileExplorer::supportedFile(const char *path)

@@ -24,7 +24,7 @@
 | Infozeile zeigt **Stream unterbrochen** | Das Radio versucht den Sender selbst neu zu starten. Bleibt es dabei, WLAN-Empfang und Stream-Adresse prüfen. |
 | SD-Player meldet **Keine SD-Karte** oder **SD-Karte nicht lesbar** | Sitz der Karte prüfen und das Tab5 neu starten. Die Karte muss mit FAT32 formatiert sein, exFAT wird nicht gelesen. Die Karte am Rechner prüfen, RetroRadioTab5 formatiert sie nie. |
 | SD-Player meldet **Anforderung nicht angenommen** | Dateimanager oder FTP greifen gerade auf die Karte zu. Übertragung abwarten und erneut starten. |
-| SD-Dateien fehlen | Im Web-Dateimanager kontrollieren, ob die Dateien auf der Karte sichtbar sind. Unterstützt werden MP3, AAC, M4A, FLAC und OGG. |
+| SD-Dateien fehlen | Im Web-Dateimanager kontrollieren, ob die Dateien auf der Karte sichtbar sind. Unterstützt werden MP3, AAC, M4A, FLAC, OGG und WAV. |
 | Cover fehlt | Ein `folder.jpg` in den Musikordner legen oder eine Datei mit eingebettetem Cover verwenden. Die [Bildgrenzen](Radio-und-Musik.md#ordnercover-und-bildgrenzen) beachten. |
 | FTP-Programm verbindet nicht oder bricht ab | FTP in der Weboberfläche einschalten, nach jedem Neustart ist es aus. Passiven Modus, unverschlüsseltes FTP und eine Verbindung zur Zeit einstellen. Hochladen geht nur, solange kein Radio läuft. |
 | PIN vergessen | Ohne die aktuelle PIN lässt sich die Sperre weder am Gerät noch in der Weboberfläche aufheben, auch ein Firmware-Update ändert die PIN nicht. Notiere Dir eine geänderte PIN deshalb an einem sicheren Ort. |

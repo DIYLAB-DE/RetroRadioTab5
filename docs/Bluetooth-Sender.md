@@ -22,11 +22,11 @@ Ohne Pico läuft RetroRadioTab5 ganz normal, die beiden Einstellungsseiten zeige
 | Ton aus Radio und SD-Player über den Kopfhörer, Lautstärke am Drehknopf | Am Gerät mit einem Bluetooth-Kopfhörer geprüft |
 | Wiederverbindung mit dem gespeicherten Kopfhörer nach einem Neustart | Neustart von Pico und Tab5 geprüft, ein Stromausfall des Tab5 nicht |
 | Versorgung des Pico über den M5-Bus | Am Gerät geprüft |
-| Bluetooth-Lautsprecher statt Kopfhörer | Nicht geprüft |
+| Bluetooth-Lautsprecher statt Kopfhörer | Am Gerät mit einem Bluetooth-Lautsprecher geprüft, Radio und SD-Player |
 | Optischer Ausgang | Der Pico sendet am Ausgang, an einem Empfänger ist der Ton noch nicht geprüft |
 | UKW-Modulator | Am Gerät geprüft mit QN8007 (Ton, RDS mit Sendername und Uhrzeit) und mit QN8007L (Ton, ohne RDS). QN8006 und QN8006L sind nach Datenblatt eingebaut und noch an keinem Chip geprüft. Die Reichweite ist nicht gemessen |
-| Mastertakt an Kontakt 9 für einen eigenen DAC | Der Takt liegt am Kontakt an, an einem DAC ist er noch nicht geprüft |
-| AM-Sender für Mittelwelle | Das Tab5 schaltet die drei Leitungen und behält die Einstellung über einen Neustart, an einem Chip AD9838 ist er noch nicht geprüft |
+| Mastertakt an Kontakt 9 für einen eigenen DAC | Der Takt liegt mit gleichmäßiger Periode am Kontakt an, an einem DAC ist er noch nicht geprüft |
+| AM-Sender für Mittelwelle | An einer Erweiterungsplatine mit AD9838 an einem Radio geprüft: Die Frequenzeinstellung wirkt und bleibt über einen Neustart erhalten. Den Ton bekam die Platine dabei vom Kopfhörerausgang, über einen DAC am M5-Bus ist er noch nicht geprüft |
 | Pico flashen | Unter Linux geprüft, Windows und macOS nicht |
 
 ## Bauteile
@@ -135,7 +135,11 @@ Mit der UKW-Baugruppe sendet der Pico den Ton auf einer UKW-Frequenz. Mit einem 
 
 [![Einstellungsseite UKW/AM](bilder/bedienung/einstellungen-ukw-klein.png)](bilder/bedienung/einstellungen-ukw.png)
 
-Auf der Seite **Einstellungen -> UKW/AM** schaltest Du oben den **UKW-Sender** mit seinem Schalter ein. **Frequenz** reicht von 87,5 bis 108,0 MHz in Schritten von 0,1 MHz. Hältst Du **-** oder **+** fest, läuft die Frequenz von selbst weiter, erst langsam und nach zwei Sekunden schnell. Ein Tipp auf den Wert öffnet die Tastatur. Wähle eine freie Frequenz, auf der kein anderer Sender zu hören ist. **Leistung** reicht von Stufe 0 bis 15. Ab Werk sind der Sender aus, 87,5 MHz und Stufe 0 eingestellt. Alle Änderungen wirken sofort, **speichern** behält sie über einen Neustart. Die Zeile **Modulator** unter der Leistung zeigt, welcher Chip erkannt wurde und ob er RDS kann.
+Auf der Seite **Einstellungen -> UKW/AM** schaltest Du oben den **UKW-Sender** mit seinem Schalter ein. **Frequenz** reicht von 87,5 bis 108,0 MHz in Schritten von 0,1 MHz. Hältst Du **-** oder **+** fest, läuft die Frequenz von selbst weiter, erst langsam und nach zwei Sekunden schnell. Ein Tipp auf den Wert öffnet die Tastatur. Wähle eine freie Frequenz, auf der kein anderer Sender zu hören ist. **Leistung** reicht von Stufe 0 bis 15. Ab Werk sind der Sender aus, 87,5 MHz und Stufe 0 eingestellt. Alle Änderungen wirken sofort, **speichern** behält sie über einen Neustart. Rechts neben dem Namen **UKW-Sender** steht, welcher Chip erkannt wurde und ob er RDS kann.
+
+Unter der Leistung legst Du den **RDS-Namen** fest, den Radios als Sendernamen zeigen. Ab Werk steht dort **wie Radiostation**: Das Radio zeigt dann den Namen des laufenden Senders, gekürzt auf acht Zeichen. Weil dabei viele Namen gleich aussehen, kannst Du nach einem Tipp auf das Feld mit dem Stift einen eigenen Namen mit bis zu acht Zeichen eingeben. Er gilt dann immer, auch im SD-Player. Leerst Du das Feld, gilt wieder der Name der Radiostation.
+
+Für den Betrieb eines UKW- oder AM-Senders gelten die Bestimmungen Deines Landes, etwa zu Frequenz und Sendeleistung. Dafür bist Du selbst verantwortlich.
 
 Die Zeile unter dem Namen zeigt den Zustand, etwa **sendet auf 101,3 MHz**. Steht dort **stumm**, ist das Tab5 stumm geschaltet oder die Abtastrate der Quelle passt nicht: Der Chip nimmt nur 32, 40, 44,1 und 48 kHz an. Der Sender bekommt wie der optische Ausgang immer den vollen Pegel, unabhängig vom Drehknopf. Die Lautstärke stellst Du am Radio ein. Der Lautsprecher des Tab5 kann dabei leise mitspielen oder unter **Einstellungen -> Klang -> Lautsprecher** abgeschaltet sein. Alle Fälle stehen unter [Welcher Ausgang wie laut spielt](#welcher-ausgang-wie-laut-spielt).
 

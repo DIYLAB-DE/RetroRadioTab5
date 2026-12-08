@@ -429,6 +429,10 @@ private:
     void drawOpenFolderSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
     /** @brief Zeichnet den Papierkorb als Kontur nach Trash Bold von Phosphor Icons (MIT, Lizenztext in IconShapeData.h) mit Mittelpunkt (x, y). size ist die Bezugsgröße in Pixeln wie beim Haus. */
     void drawTrashSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
+    /** @brief Zeichnet das Shuffle-Symbol als Kontur nach Shuffle Bold von Phosphor Icons (MIT, Lizenztext in IconShapeData.h) mit Mittelpunkt (x, y). size ist die Bezugsgröße in Pixeln wie beim Haus. */
+    void drawShuffleSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
+    /** @brief Zeichnet den Stift als Kontur nach Pencil Simple Bold von Phosphor Icons (MIT, Lizenztext in IconShapeData.h) mit Mittelpunkt (x, y), die Spitze unten links. size ist die Bezugsgröße in Pixeln wie beim Haus. */
+    void drawEditSymbol(int16_t x, int16_t y, int16_t size, uint16_t color);
     /**
      * @brief Zeichnet einen Linienzug einer Phosphor-Bold-Kontur mit runden Enden und der Strichbreite des Hauses
      * @param points Punkte im 32er-Raster relativ zur Mitte, also Phosphor-Koordinaten minus 128 durch 8

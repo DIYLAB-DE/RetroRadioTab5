@@ -66,6 +66,8 @@ public:
     static constexpr uint8_t RotationNormal = 3, RotationFlipped = 1; ///< Querformat und um 180 Grad gedrehtes Querformat
     static constexpr uint32_t UkwMinKhz = 87500, UkwMaxKhz = 108000, UkwStepKhz = 100, UkwDefaultKhz = 87500; ///< Frequenzbereich der UKW-Seite in kHz: europäisches Band in Schritten von 0,1 MHz. Der Chip könnte ab 76 MHz
     static constexpr uint8_t UkwMaxPower = 15;                       ///< Größte Leistungsstufe des Modulators (124 dBµV), 0 die kleinste (101,5 dBµV)
+    static constexpr size_t RdsNameChars = 8;                        ///< Längster fester RDS-Name in Zeichen, so viele fasst der Programmname
+    static constexpr size_t RdsNameBytes = RdsNameChars * 3 + 1;     ///< Puffer für den festen RDS-Namen in Byte UTF-8 samt Nullbyte, jedes Zeichen des RDS-Zeichensatzes braucht höchstens drei
     /** @brief Stand eines zentral bearbeiteten Auftrags. */
     enum class Outcome : uint8_t
     {
@@ -105,7 +107,7 @@ public:
         SoundField = 512u,  ///< Klangwerte
         Screen = 1024u,     ///< Helligkeit und Drehung
         Theme = 2048u,      ///< Themenindex
-        Ukw = 4096u,        ///< UKW-Sender: Schalter, Frequenz und Leistung
+        Ukw = 4096u,        ///< UKW-Sender: Schalter, Frequenz, Leistung und RDS-Name
         SerialLogs = 8192u, ///< Serielle Logs über USB
         PinLock = 16384u,   ///< PIN-Sperre für Display und Webportal
         SecondHand = 32768u, ///< Sekundenzeiger der Uhr im MainScreen: schleichend oder in Sekundenschritten
@@ -134,6 +136,7 @@ public:
         bool ukwEnabled = false;                                                                 ///< UKW-Sender des Pico an
         uint32_t ukwKhz = UkwDefaultKhz;                                                         ///< Seine Frequenz in kHz
         uint8_t ukwPower = 0;                                                                    ///< Seine Leistungsstufe 0..UkwMaxPower
+        char rdsName[RdsNameBytes] = {};                                                         ///< Fester RDS-Programmname, bis RdsNameChars Zeichen. Leer: der Name der laufenden Radiostation
         uint8_t amMode = AmDds::ModeUnused;                                                      ///< AM-Sender einer Adapterplatine: AmDds::ModeUnused (nie eingeschaltet), ModeOff oder ModeOn
         uint32_t amKhz = AmDds::DefaultKhz;                                                      ///< Seine Trägerfrequenz in kHz
         bool serialLogs = false;                                                                 ///< Serielle Logs über USB, ab Werk aus wie im Original. Antworten auf USB-Befehle kommen immer
@@ -283,6 +286,8 @@ public:
     static bool normalizePassword(const char *input, char (&output)[65]);
     /** @brief Prüft ein Kalenderdatum einschließlich Schaltjahr. @param time Lokale Eingabe. @return Gültigkeit 2000-2099. */
     static bool validDate(const LocalTime &time);
+    /** @brief Prüft einen festen RDS-Namen: gültiges UTF-8 ohne Steuerzeichen, höchstens RdsNameChars Zeichen. Leer ist gültig und heißt wie die Radiostation. */
+    static bool validRdsName(const char *name);
 
 private:
     /** @brief Aktiver Dialog über der Konfigurationsseite. */
@@ -304,6 +309,7 @@ private:
         Hostname,   ///< Netzwerkname des Geräts
         Ntp,        ///< NTP-Server
         UkwFrequency, ///< Frequenz des UKW-Senders in MHz
+        RdsName,      ///< Fester RDS-Name des UKW-Senders
         AmFrequency   ///< Frequenz des AM-Senders in kHz
     };
     /** @brief Anlass eines Meldungsdialogs. Bestimmt Texte, Tasten und die Folge der Bestätigung. */
@@ -566,6 +572,8 @@ private:
     Rect ukwStepRect(int row, bool plus) const;
     /** @brief Liefert das Wertefeld der UKW-Zeile row zwischen den Tasten, in den Frequenzzeilen 0 und 2 öffnet ein Tipp die Tastatur. */
     Rect ukwValueRect(int row) const;
+    /** @brief Liefert das Feld des RDS-Namens: rechtsbündig so breit wie Minus, Wert und Plus der Klangzeilen darüber und so hoch wie sie, gezeichnet wie ein Button mit Stiftsymbol in der Spalte von Plus. Ein Tipp öffnet die Tastatur. */
+    Rect ukwRdsRect() const;
     /** @brief Liefert die Zeile der Sprache idx. */
     Rect langRowRect(int idx) const;
     /** @brief Liefert die Zeile idx der Themenseite, von oben ab 0 gezählt. Welches Thema dort steht, legt ThemeRows in Settings.cpp fest. */
@@ -613,7 +621,7 @@ private:
     void drawPanelWifi(UiCanvas *spr);
     /** @brief Zeichnet die Bluetooth-Seite: Gerätezeile mit Schalter, Tasten suchen, test und vergessen, Senderfeld. */
     void drawPanelBluetooth(UiCanvas *spr);
-    /** @brief Zeichnet die UKW-Seite in zwei Hälften: oben der UKW-Sender mit Schalter, Frequenz, Leistung und Modulatorzeile, mit Abstand darunter der AM-Sender mit Schalter und Frequenz, am Ende ein Hinweis für beide. */
+    /** @brief Zeichnet die UKW-Seite in zwei Hälften: oben der UKW-Sender mit Schalter, Modulator rechts in der Senderzeile, Frequenz, Leistung und RDS-Name, mit Abstand darunter der AM-Sender mit Schalter und Frequenz. */
     void drawPanelUkw(UiCanvas *spr);
     /** @brief Zeichnet die Seite Allgemein: Rubrik Sprache mit den Sprachzeilen, darunter Rubrik serielle Logs mit Schalter. */
     void drawPanelLanguage(UiCanvas *spr);

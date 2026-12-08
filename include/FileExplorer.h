@@ -124,9 +124,9 @@ public:
     static bool validPath(const char *path);
     /** @brief Prüft vollständiges UTF-8 ohne Steuerzeichen. @param text Textpuffer. @param capacity Maximal lesbare Bytes einschließlich NUL. @return true bei gültiger Terminierung und UTF-8. */
     static bool validText(const char *text, size_t capacity);
-    /** @brief Prüft Pfad und Dateiendung ohne Unterscheidung der Groß-/Kleinschreibung. @param path Dateipfad. @return Gültiger Pfad mit MP3/AAC/FLAC/M4A/OGG, ohne Codecgarantie. */
+    /** @brief Prüft Pfad und Dateiendung ohne Unterscheidung der Groß-/Kleinschreibung. @param path Dateipfad. @return Gültiger Pfad mit MP3/AAC/FLAC/M4A/OGG/WAV, ohne Codecgarantie. */
     static bool supportedFile(const char *path);
-    /** @brief Prüft nur die Dateiendung eines Namens, auch wenn sein Pfad zu lang wäre. @param name Dateiname oder Pfad. @return MP3/AAC/FLAC/M4A/OGG am Ende des Namens. */
+    /** @brief Prüft nur die Dateiendung eines Namens, auch wenn sein Pfad zu lang wäre. @param name Dateiname oder Pfad. @return MP3/AAC/FLAC/M4A/OGG/WAV am Ende des Namens. */
     static bool supportedName(const char *name);
 
 private:

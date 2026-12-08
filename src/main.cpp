@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <ctime>
 #include <cmath>
+#include <esp_random.h>
 #include <esp_arduino_version.h>
 #include <esp_system.h>
 #include <esp_heap_caps.h>
@@ -97,7 +98,7 @@ namespace
     Tab5Units s_units; ///< Bedieneinheiten an Port A, ein eigener Task sucht sie, fragt sie ab und stellt ihre LEDs
     UnitControls::Controller s_unitControls; ///< Bedienlogik der Einheiten, nur im UI-Task
     uint32_t s_unitLedsAt = 0; ///< millis() der letzten Übergabe des LED-Bilds an s_units
-    constexpr const char *RdsDefaultName = "RetroRadio"; ///< RDS-Programmname ohne laufenden Sender, der Pico kürzt ihn auf acht Zeichen
+    constexpr const char *RdsDefaultName = "RetroRadio"; ///< RDS-Programmname ohne laufenden Sender und ohne festen Namen, der Pico kürzt ihn auf acht Zeichen
     uint32_t s_btVersion = 0; ///< Zuletzt an die Einstellungen gegebener Änderungszähler von s_btSender
     bool s_webReady = false, s_webRestart = false, s_webModernRestart = false;
     uint32_t s_webSettingsId = 0, s_webStationId = 0, s_webStationDeadline = 0, s_webModernId = 0; ///< s_webModernId: wartender Webauftrag für die Grundfarben von Modern, 0 ohne
@@ -105,6 +106,7 @@ namespace
     int s_webStation = -1;
     uint32_t s_appAddress = 0, s_appCapacity = 0;
     Settings::Configuration s_config;
+    char s_rdsName[Settings::RdsNameBytes] = {}; ///< Fester RDS-Name, den der Modulator sendet: gespeichert oder als Vorschau der UKW-Seite. Leer: der Name der Radiostation
     MainScreen::Status s_homeStatus;
     Settings::Status s_settingsStatus;
     Tab5Battery::Monitor s_battery;   ///< Auswertung der Akkumessung, einmal je Sekunde gefüttert
@@ -413,6 +415,7 @@ namespace
     void applyTransmitters(const Settings::Configuration &config)
     {
         s_btSender.setUkw(config.ukwEnabled, config.ukwKhz, config.ukwPower);
+        stringutils::safeCopy(s_rdsName, config.rdsName);
         s_amSender.set(config.amMode, config.amKhz);
     }
 
@@ -1767,7 +1770,7 @@ namespace
         if (s_stations.getStation(s_selectedStation, station))
             stringutils::safeCopy(radio.stationName, station.name);
         s_radio.setState(radio);
-        // RDS für den UKW-Modulator: Programmname aus dem Sender, Radiotext aus dem Titel, beim SD-Player mit Interpret. Der Pico kürzt auf 8 bzw. 64 Zeichen, BtSender sendet nur Änderungen.
+        // RDS für den UKW-Modulator: Programmname fest aus der UKW-Seite oder aus dem Sender, Radiotext aus dem Titel, beim SD-Player mit Interpret. Der Pico kürzt auf 8 bzw. 64 Zeichen, BtSender sendet nur Änderungen.
         {
             char radioText[BtProtocol::RdsTextBytes];
             if (s_source == Source::None)
@@ -1784,7 +1787,12 @@ namespace
             }
             else
                 stringutils::safeCopyUtf8(radioText, s_title);
-            s_btSender.setRds(s_source == Source::Radio && radio.stationName[0] ? radio.stationName : RdsDefaultName, radioText);
+            const char *programName = RdsDefaultName;
+            if (s_rdsName[0])
+                programName = s_rdsName;
+            else if (s_source == Source::Radio && radio.stationName[0])
+                programName = radio.stationName;
+            s_btSender.setRds(programName, radioText);
         }
         if (s_sdStop && audioStopped())
         {
@@ -2507,7 +2515,7 @@ void setup()
         LOG_INFO_F("MODERN Eintrag=%u Abweichend=%s", modernStored, modernDifferences(modern, differences, sizeof(differences)));
     }
     s_sdActions = xQueueCreate(4, sizeof(SdPlayerAction));
-    if (!s_sdActions || !s_visualizer.begin(M5.Display) || !s_home.begin(M5.Display) || !s_settings.begin(M5.Display) || !s_access.begin(M5.Display) || !s_radio.begin(M5.Display, s_stations, s_visualizer) || !s_sd.begin(M5.Display, s_visualizer, {nullptr, queueSdAction, queueFiles}))
+    if (!s_sdActions || !s_visualizer.begin(M5.Display) || !s_home.begin(M5.Display) || !s_settings.begin(M5.Display) || !s_access.begin(M5.Display) || !s_radio.begin(M5.Display, s_stations, s_visualizer) || !s_sd.begin(M5.Display, s_visualizer, {nullptr, queueSdAction, queueFiles, esp_random}))
     {
         LOG_ERROR("Native Module: Puffer oder Schriften fehlen.");
         return;

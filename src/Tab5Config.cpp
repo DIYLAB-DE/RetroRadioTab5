@@ -16,6 +16,7 @@ namespace
     constexpr char LogsKey[] = "logs_v1";          ///< Eigener Eintrag der seriellen Logs (1 aus, 2 an). Ein Umschalten schreibt so einen NVS-Eintrag statt der 608 Byte von config_v2, der NVS-Bereich muss seltener Flashsektoren löschen
     constexpr char SecondHandKey[] = "secHand_v1"; ///< Eigener Eintrag des Sekundenzeigers im MainScreen (1 Sekundenschritte, 2 schleichend). Fehlt er oder trägt er einen anderen Wert, schleicht der Zeiger
     constexpr char AmKey[] = "am_v1";              ///< Eigener Eintrag des AM-Senders: im unteren Byte der Zustand (AmDds::ModeUnused, ModeOff, ModeOn), darüber die Trägerfrequenz in kHz. Fehlt er oder trägt er ungültige Werte, gilt nie eingeschaltet mit der Vorgabefrequenz
+    constexpr char RdsKey[] = "rds_v1";            ///< Eigener Eintrag des festen RDS-Namens als Zeichenkette. Fehlt er oder ist er ungültig, gilt leer, also der Name der laufenden Radiostation
     constexpr char PinLockKey[] = "pinLockOn";     ///< Eigener Eintrag der PIN-Sperre mit dem Namen aus dem Original (0 aus, 1 an). Fehlt er oder trägt er einen anderen Wert, gilt die Sperre
 
     /** @brief CRC über den eigenen, explizit kodierten Datensatz. */
@@ -144,7 +145,7 @@ bool Tab5Config::valid(const Settings::Configuration &c)
         return false;
     if (c.brightness < Settings::BrightnessMin || c.brightness > Settings::BrightnessMax || (c.rotation != Settings::RotationNormal && c.rotation != Settings::RotationFlipped) || c.theme >= ThemenAnzahl)
         return false;
-    if (!BtProtocol::validUkwKhz(c.ukwKhz) || c.ukwPower > Settings::UkwMaxPower)
+    if (!BtProtocol::validUkwKhz(c.ukwKhz) || c.ukwPower > Settings::UkwMaxPower || !Settings::validRdsName(c.rdsName))
         return false;
     if (!AmDds::validMode(c.amMode) || !AmDds::validKhz(c.amKhz))
         return false;
@@ -280,6 +281,10 @@ void Tab5Config::load(Settings::Configuration &config, uint64_t &revision, Extra
         config.amMode = static_cast<uint8_t>(am & 0xFFu);
         config.amKhz = am >> 8;
     }
+    char rds[Settings::RdsNameBytes] = {};
+    size_t rdsSize = sizeof(rds);
+    if (nvs_get_str(nvs, RdsKey, rds, &rdsSize) == ESP_OK && Settings::validRdsName(rds))
+        memcpy(config.rdsName, rds, sizeof(rds));
     nvs_close(nvs);
     mbedtls_platform_zeroize(blob, sizeof(blob));
     mbedtls_platform_zeroize(&candidate, sizeof(candidate));
@@ -391,6 +396,8 @@ bool Tab5Config::save(const Settings::Configuration &config, uint64_t revision, 
             result = nvs_set_u8(nvs, SecondHandKey, config.secondSweep ? 2 : 1);
         if (result == ESP_OK)
             result = nvs_set_u32(nvs, AmKey, config.amMode | config.amKhz << 8);
+        if (result == ESP_OK)
+            result = nvs_set_str(nvs, RdsKey, config.rdsName);
         if (result == ESP_OK)
             result = nvs_commit(nvs);
         nvs_close(nvs);

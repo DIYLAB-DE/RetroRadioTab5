@@ -6,7 +6,7 @@ Firmware für einen M5Stamp Pico (ESP32-PICO-D4), der aus einem I2S-Tonstrom ein
 
 Entstanden ist er für RetroRadioTab5 auf dem M5Stack Tab5. Bauteile, Verdrahtung, Flashen, Kopplung und Prüfstand für das Tab5 stehen in der Anleitung [Bluetooth-Sender](../docs/Bluetooth-Sender.md). Diese Seite beschreibt Anschlüsse und Protokoll des Pico für alle, die ihn an einem anderen Host betreiben oder die Firmware ändern möchten.
 
-Firmwarestand: `5.7`. Lizenz: GPL-3.0 wie das Hauptprojekt, die Bibliothek ESP32-A2DP von Phil Schatzmann steht unter Apache-2.0 ([Lizenzen und Herkunft](../docs/LIZENZEN.md)).
+Firmwarestand: `5.9`. Lizenz: GPL-3.0 wie das Hauptprojekt, die Bibliothek ESP32-A2DP von Phil Schatzmann steht unter Apache-2.0 ([Lizenzen und Herkunft](../docs/LIZENZEN.md)).
 
 ## Anschlüsse
 
@@ -45,7 +45,7 @@ Alle Pegel 3,3 V. Die drei I2S-Eingänge und G25 haben Pull-down, damit ein ausg
 
 | Befehl | Antwort | Wirkung |
 |---|---|---|
-| `HALLO` | `HALLO STAND=5.7+<Commit>` | Firmwarestand: Nummer, `+` und der kurze Git-Commit des Builds, `m` dahinter bei nicht committeten Änderungen. Jederzeit, auch vor dem Start des Bluetooth-Stacks. Seit Stand 5.4 sendet der Pico die Zeile außerdem einmal ohne Anfrage am Ende seines Starts, mit einem Zeilenende davor, das die vom Reset gestörte Zeile beim Tab5 abschließt: Hält das Tab5 die UART nach einem Neustart des Pico noch offen, beginnt es die Sitzung neu und schickt Stumm, Rate und UKW-Wünsche erneut |
+| `HALLO` | `HALLO STAND=5.9+<Commit>` | Firmwarestand: Nummer, `+` und der kurze Git-Commit des Builds, `m` dahinter bei nicht committeten Änderungen. Jederzeit, auch vor dem Start des Bluetooth-Stacks. Seit Stand 5.4 sendet der Pico die Zeile außerdem einmal ohne Anfrage am Ende seines Starts, mit einem Zeilenende davor, das die vom Reset gestörte Zeile beim Tab5 abschließt: Hält das Tab5 die UART nach einem Neustart des Pico noch offen, beginnt es die Sitzung neu und schickt Stumm, Rate und UKW-Wünsche erneut |
 | `STATUS` | `STATUS <Zustand> <Adresse\|->[ <Name>]`, bei `VERBUNDEN` zusätzlich `KOPFHOERER <0..127>` | Zustand `STILL`, `SUCHT`, `VERBINDET`, `VERBUNDEN`. Adresse und Name der Gegenstelle bei `VERBINDET` und `VERBUNDEN`, sonst des gespeicherten Geräts, `-` ohne |
 | `SUCHE` | `SUCHE LAEUFT`, dann je Gerät `TREFFER <Adresse> <RSSI\|?>[ <Name>]`, zuletzt `SUCHE ENDE <Anzahl>` | Suche nach Audiogeräten über 8,96 s (spätestens nach 9,96 s abgebrochen). Nur im Zustand `STILL`, sonst `FEHLER BELEGT`. Während einer laufenden Suche `SUCHE LAEUFT`. Je Adresse eine Zeile, eine zweite nur, wenn der Name erst später kommt. Höchstens 16 Geräte. RSSI in dBm, `?` ohne Angabe |
 | `VERBINDE <Adresse>` | `VERBINDE LAEUFT`, dann `VERBUNDEN ...` oder `GETRENNT <Adresse>` | Ein Verbindungsversuch, nach 20 s ohne Ergebnis gescheitert. Während einer Suche bricht der Pico sie ab (`SUCHE ENDE`) und verbindet danach. Bei `VERBINDET` oder `VERBUNDEN` `FEHLER BELEGT`, bei falscher Adresse `FEHLER ADRESSE`. Eine erfolgreiche Verbindung wird gespeichert (Adresse, Name, Kopplung) |
@@ -60,7 +60,7 @@ Alle Pegel 3,3 V. Die drei I2S-Eingänge und G25 haben Pull-down, damit ein ausg
 | `UKW FREQ <kHz>` | gleichlautend, `FEHLER FREQ` oder `FEHLER KEIN_UKW` | Frequenz 76000 bis 108000 im 50-kHz-Raster. Wirkt sofort. Vorgabe 87500 |
 | `UKW LEISTUNG <0..15>` | gleichlautend, `FEHLER LEISTUNG` oder `FEHLER KEIN_UKW` | Leistungsstufe: 0 ist die kleinste (101,5 dBµV am Antennenausgang), 15 die größte (124 dBµV), Schritt 1,5 dB. Vorgabe 0 |
 | `RDS PS[ <Text>]` | `RDS PS OK`, `FEHLER TEXT` oder `FEHLER KEIN_UKW` | Programmname, kodiert wie Namen. Der Pico kürzt auf 8 Zeichen des RDS-Zeichensatzes. Ohne Text wird er gelöscht |
-| `RDS RT[ <Text>]` | `RDS RT OK`, `FEHLER TEXT` oder `FEHLER KEIN_UKW` | Radiotext, bis 64 Zeichen. Jede Änderung kippt das A/B-Bit. Ohne Text keine Radiotextgruppen |
+| `RDS RT[ <Text>]` | `RDS RT OK`, `FEHLER TEXT` oder `FEHLER KEIN_UKW` | Radiotext, bis 64 Zeichen. Jede Änderung setzt das A/B-Bit gegen das zuletzt gesendete um, damit Radios den alten Text verwerfen. Ohne Text sendet der Pico einen leeren Radiotext, damit Radios den alten löschen. Vor dem ersten Radiotext keine Radiotextgruppen |
 | `RDS CT[ <UTC> <Versatz>]` | `RDS CT OK`, `FEHLER ZEIT` oder `FEHLER KEIN_UKW` | Uhrzeit für RDS (seit Stand 5.6): `<UTC>` Sekunden seit 1.1.1970 UTC, ab 1704067200 (1.1.2024), höchstens zehn Ziffern. `<Versatz>` Ortszeit gegen UTC in halben Stunden mit Vorzeichen, `+0` bis `+31` oder `-1` bis `-31`, etwa `+2` für MEZ und `+4` für MESZ. Die Zeit gilt beim Empfang der Zeile, der Pico zählt sie selbst weiter. Ohne Angaben vergisst er die Uhr |
 | `ZAEHLEN` | `ZAEHLEN LAEUFT` | Leitungstest: Flankenzähler an G18, G19 und G21 auf null setzen und starten |
 | `ERGEBNIS` | `ERGEBNIS G18=<n> G19=<n> G21=<n>` | Leitungstest: Zähler anhalten und melden, der Host schaltet dazu eine Leitung nach der anderen mit 100 Flanken |
@@ -114,7 +114,7 @@ Gerät koppeln und Ton starten (Host-Zeilen mit `>`, Pico mit `<`, Beispiel mit 
 
 ```text
 > HALLO
-< HALLO STAND=5.7+1a2b3c4
+< HALLO STAND=5.9+1a2b3c4
 > STATUS
 < STATUS STILL -
 > SUCHE

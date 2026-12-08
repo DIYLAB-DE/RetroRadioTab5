@@ -260,6 +260,10 @@ void UiButton::drawSymbolFromLabel(const char *label, int16_t x, int16_t y, uint
         drawOpenFolderSymbol(x, y, size, symbolColor);
     else if (strncmp(label, "^TRASH", 6) == 0)
         drawTrashSymbol(x, y, size, symbolColor);
+    else if (strncmp(label, "^SHUFFLE", 8) == 0)
+        drawShuffleSymbol(x, y, size, symbolColor);
+    else if (strncmp(label, "^EDIT", 5) == 0)
+        drawEditSymbol(x, y, size, symbolColor);
     else if (strncmp(label, "^SET", 4) == 0)
         drawSettingsSymbol(x, y, size, symbolColor);
     else if (strncmp(label, "^BACK", 5) == 0)
@@ -516,6 +520,56 @@ void UiButton::drawTrashSymbol(int16_t x, int16_t y, int16_t size, uint16_t colo
     drawPhosphorPath(HANDLE, 4, false, x, y, size, color);
     for (const auto &slot : SLOTS)
         drawPhosphorPath(slot, 2, false, x, y, size, color);
+}
+
+void UiButton::drawShuffleSymbol(int16_t x, int16_t y, int16_t size, uint16_t color)
+{
+    // Phosphor zeichnet die Bögen mit Radius 64 um (55.06,136), (200.94,120), (200.94,136) und (55.06,120), im 32er-Raster Radius 8. Winkel in Grad im Uhrzeigersinn ab rechts wegen der y-Achse nach unten.
+    constexpr float RADIUS = 8.0f; ///< Bogenradius im 32er-Raster
+    constexpr int SEGMENTS = 6;    ///< Gerade Teilstücke je Bogen, rund 9 Grad je Stück
+    static constexpr float HEAD_TOP[][2] = {{10.0f, -10.0f}, {13.0f, -7.0f}, {10.0f, -4.0f}};  ///< Pfeilspitze oben rechts, mittlerer Punkt ist die Spitze
+    static constexpr float HEAD_BOTTOM[][2] = {{10.0f, 4.0f}, {13.0f, 7.0f}, {10.0f, 10.0f}}; ///< Pfeilspitze unten rechts
+    const auto arc = [](float (*points)[2], int index, float cx, float cy, float from, float to)
+    {
+        for (int i = 0; i <= SEGMENTS; ++i)
+        {
+            const float angle = (from + (to - from) * i / SEGMENTS) * PI / 180.0f;
+            points[index + i][0] = cx + RADIUS * cosf(angle);
+            points[index + i][1] = cy + RADIUS * sinf(angle);
+        }
+        return index + SEGMENTS + 1;
+    };
+    // Durchgehender Zug von links oben nach rechts unten, die Schräge verbindet die beiden Bögen
+    float cross[2 * (SEGMENTS + 1) + 2][2];
+    cross[0][0] = -12.0f;
+    cross[0][1] = -7.0f;
+    int count = arc(cross, 1, -9.1175f, 1.0f, -90.0f, -35.54f);
+    count = arc(cross, count, 9.1175f, -1.0f, 144.46f, 90.0f);
+    cross[count][0] = 13.0f;
+    cross[count][1] = 7.0f;
+    drawPhosphorPath(cross, count + 1, false, x, y, size, color);
+    // Die beiden kurzen Züge enden vor der Schräge, damit sie unterbrochen darunter durchlaufen
+    float top[SEGMENTS + 2][2];
+    count = arc(top, 0, 9.1175f, 1.0f, -138.82f, -90.0f);
+    top[count][0] = 13.0f;
+    top[count][1] = -7.0f;
+    drawPhosphorPath(top, count + 1, false, x, y, size, color);
+    float bottom[SEGMENTS + 2][2];
+    bottom[0][0] = -12.0f;
+    bottom[0][1] = 7.0f;
+    count = arc(bottom, 1, -9.1175f, -1.0f, 90.0f, 41.18f);
+    drawPhosphorPath(bottom, count, false, x, y, size, color);
+    drawPhosphorPath(HEAD_TOP, 3, false, x, y, size, color);
+    drawPhosphorPath(HEAD_BOTTOM, 3, false, x, y, size, color);
+}
+
+void UiButton::drawEditSymbol(int16_t x, int16_t y, int16_t size, uint16_t color)
+{
+    // Die Phosphor-Ecken mit Radius 8 laufen wie beim Haus spitz aus, die Ecken liegen auf den verlängerten Kanten.
+    static constexpr float BODY[][2] = {{-11.0f, 11.0f}, {-11.0f, 4.0f}, {5.41f, -12.41f}, {12.41f, -5.41f}, {-4.0f, 11.0f}}; ///< Schaft mit Spitze
+    static constexpr float CAP[][2] = {{1.0f, -8.0f}, {8.0f, -1.0f}};                                                     ///< Grenze der Kappe
+    drawPhosphorPath(BODY, sizeof(BODY) / sizeof(BODY[0]), true, x, y, size, color);
+    drawPhosphorPath(CAP, 2, false, x, y, size, color);
 }
 
 void UiButton::drawPhosphorPath(const float (*points)[2], size_t count, bool closed, int16_t x, int16_t y, int16_t size, uint16_t color)

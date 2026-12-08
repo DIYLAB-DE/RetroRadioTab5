@@ -91,6 +91,8 @@ struct SdPlayerCallbacks
     bool (*action)(void *, const SdPlayerAction &) = nullptr;
     /** @brief Kopiert den Dateiauftrag vor Rückkehr in den zentralen Dienst. */
     bool (*files)(void *, const SdFileRequest &) = nullptr;
+    /** @brief Zufallszahl für die Zufallswiedergabe, auf dem Gerät esp_random. Ohne Quelle bleibt der Shuffle-Button wirkungslos. */
+    uint32_t (*random)() = nullptr;
 };
 
 /** @brief Kohärentes Audioabbild aus der zentralen Instanz, im UI-Kontext zuzustellen. */
@@ -285,7 +287,8 @@ private:
         Low,        ///< Regler Tiefen
         Mid,        ///< Regler Mitten
         High,       ///< Regler Höhen
-        Visualizer  ///< Fläche des Visualizers
+        Visualizer, ///< Fläche des Visualizers
+        Shuffle     ///< Zufallswiedergabe ein oder aus
     };
 
     /** @brief Verhalten am natürlichen Titelende, gilt bis Stopp, Leeren oder Verlassen des Players und wird nicht gespeichert. */
@@ -338,6 +341,24 @@ private:
     bool restartPlaylist();
     /** @brief Leert nur lokale Playlistdaten nach angenommener Stoppanforderung. */
     void clear();
+    /** @brief Vergibt eine Titelkennung, die ungleich 0 ist und in der Playlist nicht vorkommt. */
+    uint32_t newTrackId();
+    /** @brief Beginnt den Zufallsweg in der Kartenwurzel, den Ordnerauftrag stellt sendShuffleFolder. @param startNow Der gefundene Titel startet sofort, sonst wird er nur angehängt. */
+    void startShuffle(bool startNow);
+    /** @brief Merkt den nächsten Ordner des Zufallswegs vor. Der Dienst nimmt während der Zustellung eines Ergebnisses keinen neuen Auftrag an, deshalb stellt ihn erst update(). */
+    void queueShuffleFolder(const char *path);
+    /** @brief Stellt den vorgemerkten Ordnerauftrag. Lehnt der Dienst ab, bleibt er vorgemerkt und wird nach ShuffleRetryDelay wiederholt. @return Auftrag angenommen. */
+    bool sendShuffleFolder();
+    /** @brief Wertet eine Ordnerliste des Zufallswegs aus: steigt in einen gewürfelten Ordner ab, nimmt einen gewürfelten Titel oder beginnt nach einer Sackgasse neu in der Wurzel. */
+    void acceptShuffle(const SdFileResult &result);
+    /** @brief Beginnt nach einer Sackgasse neu in der Wurzel. Nach MaxShuffleAttempts Versuchen nimmt er einen schon gelisteten Titel oder schaltet die Zufallswiedergabe mit „Keine Titel“ aus. */
+    void retryShuffle();
+    /** @brief Hängt den gewürfelten Titel an die Playlist. Steht er schon darin, rückt er ans Ende. Ist die Playlist voll, fällt der älteste andere Eintrag weg. Startet ihn, wenn der Weg sofort spielen soll oder die Wiedergabe am Listenende beendet oder gescheitert ist. */
+    void queueShuffle(const SdFileEntry &entry);
+    /** @brief Beendet die Zufallswiedergabe. Ein laufender Ordnerauftrag wird abgebrochen und sein Ergebnis verworfen. */
+    void stopShuffle();
+    /** @brief Springt bei Zufallswiedergabe über einen nicht abspielbaren Titel zum nächsten. Fehlt dieser noch, startet queueShuffle ihn, sobald er gewürfelt ist. Nach MaxShuffleFailures gescheiterten Titeln in Folge endet die Zufallswiedergabe. */
+    void skipFailedShuffle();
     /** @brief Setzt titelspezifische Anzeige-/Coverdaten zurück. */
     void resetTrack();
     /** @brief Führt den aktuellen Listeneintrag in den sichtbaren Ausschnitt. */
@@ -376,7 +397,7 @@ private:
     void drawCover();
     /** @brief Liefert den Textschlüssel des bestätigten aktuellen Zustands. */
     SdPlayerKey stateText() const;
-    /** @brief Anzeigewert der Bitrate wie im Original: verlustbehaftete Formate auf MP3-Standardraten gerundet, FLAC ungerundet. @param path Dateipfad für das Format. @param bitRate Gemessene Bitrate in bit/s. @return kbps, 0 ohne Bitrate. */
+    /** @brief Anzeigewert der Bitrate wie im Original: verlustbehaftete Formate auf MP3-Standardraten gerundet, FLAC und WAV ungerundet. @param path Dateipfad für das Format. @param bitRate Gemessene Bitrate in bit/s. @return kbps, 0 ohne Bitrate. */
     static uint32_t displayKbps(const char *path, uint32_t bitRate);
 
     lgfx::LGFX_Device *m_display = nullptr;          ///< Ziel der Übertragung
@@ -392,6 +413,20 @@ private:
     uint32_t m_nextTrackId = 0, m_sequence = 0, m_playbackId = 0, m_confirmedId = 0, m_terminalId = 0, m_pending = 0; ///< Zuletzt vergebene Titelkennung. Auftragszähler. Kennung des gestarteten Titels (0 = keiner). Kennung, deren Datei die Zentrale bestätigt hat. Kennung, deren Ende oder Fehler schon verarbeitet ist. Auftrag, dessen Bestätigung aussteht
     SdPlayerAction::Type m_pendingType = SdPlayerAction::Type::Stop; ///< Art des ausstehenden Auftrags
     RepeatMode m_repeat = RepeatMode::Off;           ///< Wiederholung, über den Play-Button gewählt
+    static constexpr uint8_t MaxShuffleAttempts = 12; ///< Neuanfänge des Zufallswegs je Titel nach Sackgassen oder schon gelisteten Titeln
+    static constexpr uint8_t MaxShuffleDepth = 20;   ///< Tiefste Ordnerebene des Zufallswegs unter der Wurzel, wie beim Sammeln
+    static constexpr uint32_t ShuffleRetryDelay = 1000; ///< Wartezeit in ms, bevor ein abgelehnter Ordnerauftrag erneut gestellt wird
+    static constexpr uint8_t MaxShuffleFailures = 5;   ///< Nicht abspielbare Titel in Folge, nach denen die Zufallswiedergabe endet
+    bool m_shuffle = false;                          ///< Zufallswiedergabe aktiv, wird nicht gespeichert
+    bool m_shuffleStart = false;                     ///< Der nächste gefundene Titel startet sofort
+    bool m_shuffleQueued = false;                    ///< Ein Ordnerauftrag mit dem Pfad in m_shuffleWork wartet auf update()
+    bool m_shuffleFallback = false;                  ///< m_shuffleSpare enthält einen schon gelisteten Titel als Ersatz
+    bool m_browseAfterShuffle = false;               ///< Dateidialog öffnet in update(), sobald der abgebrochene Ordnerauftrag zurückgekommen ist
+    uint8_t m_shuffleAttempts = 0, m_shuffleDepth = 0; ///< Neuanfänge für den aktuellen Titel. Ordnerebene des Wegs, die Wurzel hat 0
+    uint8_t m_shuffleFailures = 0;                   ///< Nicht abspielbare Titel in Folge, ein Titel mit gelesenem Ton setzt auf 0
+    uint32_t m_shuffleRequest = 0, m_shuffleSequence = 0, m_shuffleRetryAt = 0; ///< Kennung des laufenden Ordnerauftrags (0 = keiner), mit gesetztem oberstem Bit getrennt von den Kennungen des Dateidialogs. Zähler dafür. Frühester neuer Versuch nach Ablehnung in ms
+    SdFileEntry m_shuffleSpare{};                    ///< Zuletzt gewürfelter, schon gelisteter Titel
+    SdFileRequest *m_shuffleWork = nullptr;          ///< Ordnerauftrag des Zufallswegs im PSRAM, wegen der Auswahlplätze rund 12,6 KB
     uint32_t m_serviceRevision = 0, m_audioRevision = 0, m_coverRevision = 0; ///< Zuletzt übernommene Revisionen von Dienst-, Audio- und Coverstand
     char m_coverFolder[256]{};      ///< Ordner samt Schrägstrich, dessen folder.jpg das gezeigte Cover ist, leer bei anderem Cover
     uint32_t m_coverFolderMedia = 0; ///< Karte, zu der m_coverFolder gehört
@@ -434,7 +469,7 @@ private:
     UiCanvas *m_tft = &m_scene;                      ///< Zeichenziel der gemeinsamen Zeichner
     UiCanvas m_cassette, m_wrap, m_dorn, m_windows[8], m_grounds[8], m_labels[8], m_knob, m_sliders, m_playlist, m_meta, m_details, m_progress, m_digitalClock, m_analogClock; ///< Sprites: Kassettenkörper, Bandwickel, Dorn. Je Design Bandfenster, Fensterhintergrund und Etikett. Drehknopf, Regler, Playlist (Ringpuffer), Metadaten, Details, Fortschritt, Digital- und Analoguhr
     UiCanvas *m_sprCassette = &m_cassette, *m_sprWrap = &m_wrap, *m_sprDorn = &m_dorn, *m_sprWin = nullptr, *m_sprWinGround = nullptr, *m_sprTapeLabel = nullptr, *m_sprCover = &m_cover, *m_sprPlaylist = &m_playlist, *m_sprRetroKnob = &m_knob, *m_sprRetroTracks = &m_sliders, *m_sprMeta = &m_meta; ///< Zeiger auf die Sprites der Zeichner. Bandfenster, Fensterhintergrund und Etikett zeigen auf die Sprites des gewählten Designs (applyCassetteDesign)
-    UiButton m_buttons[9];                           ///< Buttons in der Reihenfolge Previous, Play, Pause, Stop, Next, Browse, Clear, Reset, Power
+    UiButton m_buttons[10];                          ///< Buttons in der Reihenfolge Previous, Play, Pause, Stop, Next, Browse, Clear, Reset, Power, Shuffle
     SettingsMessageBox m_messageBox;                 ///< Bestätigung zum Leeren und Zurücksetzen
     SleepTimerDialog m_sleep{&m_scene};              ///< Schlaftimer
     SdPlaybackStatus m_state;                        ///< Letzter Audiostand, unabhängig vom Titel. Liefert Lautstärke, Balance, Klang und Uhrzeit

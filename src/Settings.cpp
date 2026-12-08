@@ -7,6 +7,7 @@
 #include "fonts/ComfortaaBold21.h"
 #include "fonts/ComfortaaBold24.h"
 #include "fonts/ComfortaaBold27.h"
+#include "fonts/ComfortaaBold36.h"
 #include "fonts/ComfortaaBold45.h"
 #include "fonts/LeagueGothicCond51.h"
 #include <algorithm>
@@ -323,6 +324,7 @@ namespace
         UkwFreqEdit,
         UkwPowerMinus,
         UkwPowerPlus,
+        UkwRdsEdit,
         AmToggle = 630,
         AmFreqMinus,
         AmFreqPlus,
@@ -508,7 +510,7 @@ bool Settings::bounded(const Configuration &config)
         return false;
     if (config.theme >= ThemenAnzahl)
         return false;
-    if (!BtProtocol::validUkwKhz(config.ukwKhz) || config.ukwPower > UkwMaxPower)
+    if (!BtProtocol::validUkwKhz(config.ukwKhz) || config.ukwPower > UkwMaxPower || !validRdsName(config.rdsName))
         return false;
     if (!AmDds::validMode(config.amMode) || !AmDds::validKhz(config.amKhz))
         return false;
@@ -612,7 +614,7 @@ uint32_t Settings::changedFields() const
         fields |= Screen;
     if (m_baseline.theme != m_draft.theme)
         fields |= Theme;
-    if (m_baseline.ukwEnabled != m_draft.ukwEnabled || m_baseline.ukwKhz != m_draft.ukwKhz || m_baseline.ukwPower != m_draft.ukwPower)
+    if (m_baseline.ukwEnabled != m_draft.ukwEnabled || m_baseline.ukwKhz != m_draft.ukwKhz || m_baseline.ukwPower != m_draft.ukwPower || strcmp(m_baseline.rdsName, m_draft.rdsName))
         fields |= Ukw;
     if (m_baseline.amMode != m_draft.amMode || m_baseline.amKhz != m_draft.amKhz)
         fields |= Am;
@@ -914,6 +916,17 @@ bool Settings::validServer(const char *name)
     return true;
 }
 
+bool Settings::validRdsName(const char *name)
+{
+    if (!SettingsUi::validText(name, RdsNameBytes))
+        return false;
+    size_t chars = 0;
+    for (const char *c = name; *c; ++c)
+        if ((static_cast<unsigned char>(*c) & 0xC0) != 0x80)
+            ++chars;
+    return chars <= RdsNameChars;
+}
+
 bool Settings::validDate(const LocalTime &time)
 {
     if (time.year < 2000 || time.year > 2099 || time.month < 1 || time.month > 12 || time.day < 1 || time.hour > 23 || time.minute > 59)
@@ -1102,6 +1115,7 @@ void Settings::save(AfterSave after, uint32_t only)
         request.configuration.ukwEnabled = m_draft.ukwEnabled;
         request.configuration.ukwKhz = m_draft.ukwKhz;
         request.configuration.ukwPower = m_draft.ukwPower;
+        stringutils::safeCopy(request.configuration.rdsName, m_draft.rdsName);
     }
     if (fields & Am)
     {
@@ -1234,6 +1248,10 @@ void Settings::edit(Edit field)
         initial = frequency;
         limit = 4;
         break;
+    case Edit::RdsName:
+        initial = m_draft.rdsName;
+        limit = RdsNameBytes - 1;
+        break;
     case Edit::Ssid:
         title = SettingsKey::SsidName;
         initial = m_draft.profiles[m_profile].ssid;
@@ -1269,6 +1287,8 @@ void Settings::edit(Edit field)
         snprintf(dialogTitle, sizeof(dialogTitle), "%s", ot(OKey::UKW_FREQ_PROMPT));
     else if (field == Edit::AmFrequency)
         snprintf(dialogTitle, sizeof(dialogTitle), "%s", ot(OKey::AM_FREQ_PROMPT));
+    else if (field == Edit::RdsName)
+        snprintf(dialogTitle, sizeof(dialogTitle), "%s", ot(OKey::UKW_RDS_PROMPT));
     if (!m_keyboard.open(dialogTitle, initial, limit, mode, m_language))
     {
         notice(SettingsKey::Invalid);
@@ -1286,7 +1306,7 @@ void Settings::acceptInput()
     const Edit field = m_edit;
     const bool wifiField = field == Edit::Ssid || field == Edit::Password || field == Edit::Hostname;
     const bool timeField = field == Edit::Ntp;
-    if ((wifiField && (!m_capabilities.wifiProfiles || !m_capabilities.save)) || (timeField && (!m_capabilities.time || !m_capabilities.save)) || ((field == Edit::UkwFrequency || field == Edit::AmFrequency) && !ukwEditable()))
+    if ((wifiField && (!m_capabilities.wifiProfiles || !m_capabilities.save)) || (timeField && (!m_capabilities.time || !m_capabilities.save)) || ((field == Edit::UkwFrequency || field == Edit::AmFrequency || field == Edit::RdsName) && !ukwEditable()))
     {
         m_keyboard.setError(SettingsKey::Missing);
         return;
@@ -1355,6 +1375,16 @@ void Settings::acceptInput()
             return;
         }
         m_draft.amKhz = khz;
+        preview(RequestType::PreviewUkw);
+    }
+    else if (field == Edit::RdsName)
+    {
+        if (!validRdsName(value))
+        {
+            m_keyboard.setError(SettingsKey::Invalid);
+            return;
+        }
+        stringutils::safeCopy(m_draft.rdsName, value);
         preview(RequestType::PreviewUkw);
     }
     closeModal();
@@ -1813,12 +1843,35 @@ Settings::Rect Settings::ukwValueRect(int row) const
     return Rect{minus.x + AUDIO_STEP_BTN_W + AUDIO_STEP_GAP, minus.y, AUDIO_STEP_VAL_W, AUDIO_ROW_H};
 }
 
+Settings::Rect Settings::ukwRdsRect() const
+{
+    const int x = ukwStepRect(1, false).x;
+    return Rect{x, CONTENT_Y + L::Ukw::RDS_Y, CONTENT_X + CONTENT_W - x, AUDIO_ROW_H};
+}
+
 void Settings::drawPanelUkw(UiCanvas *spr)
 {
     // Obere Hälfte: Der Schalter zeigt den Entwurf, der Zustand darunter den Modulator laut Pico.
     char status[64];
     ukwStatusText(status, sizeof(status));
-    drawProfileRow(spr, ukwSenderRect(false), true, ot(OKey::UKW_SENDER), true, status, ukwStatusColor(), m_draft.ukwEnabled);
+    const Rect sender = ukwSenderRect(false);
+    drawProfileRow(spr, sender, true, ot(OKey::UKW_SENDER), true, status, ukwStatusColor(), m_draft.ukwEnabled);
+    // Chip, RDS und die Quellrate am Modulator stehen rechtsbündig vor dem Schalter auf Höhe des Namens, ohne Modulator nichts, das sagt schon der Zustand.
+    const auto &ukw = m_btLink.ukw;
+    if (m_btPresent && ukw.present())
+    {
+        char rate[24], modulator[64];
+        if (ukw.rate)
+            snprintf(rate, sizeof(rate), ot(OKey::UKW_RATE_FMT), static_cast<unsigned long>(ukw.rate));
+        else
+            snprintf(rate, sizeof(rate), "%s", ot(OKey::UKW_RATE_BAD));
+        snprintf(modulator, sizeof(modulator), "%s, %s, %s", ukw.chip, ot(BtProtocol::ukwHasRds(ukw.chip) ? OKey::UKW_RDS_YES : OKey::UKW_RDS_NO), rate);
+        spr->loadFont(ComfortaaBold21);
+        spr->setTextDatum(MR_DATUM);
+        spr->setTextColor(farbe(Rolle::EinTextNeben));
+        spr->drawString(modulator, ukwToggleRect(false).x - TOGGLE_MARGIN, sender.y + L::Wifi::NAME_Y);
+        spr->unloadFont();
+    }
 
     // Untere Hälfte: Der DDS-Baustein des AM-Senders meldet nichts zurück, Schalter und Zustand zeigen deshalb beide den Entwurf.
     const bool amOn = m_draft.amMode == AmDds::ModeOn;
@@ -1861,28 +1914,24 @@ void Settings::drawPanelUkw(UiCanvas *spr)
         spr->unloadFont();
     }
 
-    // Modulatorzeile des UKW-Senders: Chip, RDS und die Quellrate, die am Modulator anliegt.
-    const auto &ukw = m_btLink.ukw;
-    char modulator[64];
-    if (!m_btPresent || !ukw.present())
-        snprintf(modulator, sizeof(modulator), "%s", ot(OKey::BT_SENDER_MISSING));
-    else
-    {
-        char rate[24];
-        if (ukw.rate)
-            snprintf(rate, sizeof(rate), ot(OKey::UKW_RATE_FMT), static_cast<unsigned long>(ukw.rate));
-        else
-            snprintf(rate, sizeof(rate), "%s", ot(OKey::UKW_RATE_BAD));
-        snprintf(modulator, sizeof(modulator), "%s, %s, %s", ukw.chip, ot(BtProtocol::ukwHasRds(ukw.chip) ? OKey::UKW_RDS_YES : OKey::UKW_RDS_NO), rate);
-    }
-    char line[96];
-    snprintf(line, sizeof(line), ot(OKey::UKW_MODULATOR_FMT), modulator);
+    // RDS-Name als Klangzeile: Beschriftung links, rechts ein Feld wie ein Button über Minus, Wert und Plus. Darin links von der Spalte des Plus der feste Name grün wie die Werte oder gedämpft „wie Radiostation“, in der Spalte des Plus ein Stift als Zeichen für die Eingabe. ComfortaaBold36 trägt anders als die Wertschrift auch Buchstaben mit Akzent.
+    const Rect rds = ukwRdsRect();
     spr->loadFont(ComfortaaBold24);
-    spr->setTextDatum(TL_DATUM);
-    spr->setTextColor(farbe(Rolle::EinTextNeben));
-    spr->drawString(line, CONTENT_X + L::Appearance::TEXT_X, CONTENT_Y + L::Ukw::HINT1_Y);
+    spr->setTextDatum(ML_DATUM);
+    spr->setTextColor(farbe(Rolle::GemTextHell));
+    spr->drawString(ot(OKey::UKW_RDS_NAME), CONTENT_X + L::Sound::LABEL_X, rds.y + AUDIO_ROW_H / 2);
     spr->unloadFont();
-    drawAppearanceHint(spr, L::Ukw::HINT2_Y, OKey::UKW_LEGAL_HINT);
+    spr->fillSmoothRoundRect(rds.x, rds.y, rds.w, rds.h, BTN_R, rahmen);
+    spr->fillSmoothRoundRect(rds.x + BORDER, rds.y + BORDER, rds.w - 2 * BORDER, rds.h - 2 * BORDER, BUTTON_INNER_R, taste);
+    const int plusX = ukwStepRect(1, true).x;
+    spr->loadFont(ComfortaaBold36);
+    spr->setTextDatum(MC_DATUM);
+    spr->setTextColor(farbe(m_draft.rdsName[0] ? Rolle::EinSektionSystem : Rolle::EinTextNeben));
+    spr->drawString(m_draft.rdsName[0] ? m_draft.rdsName : ot(OKey::UKW_RDS_STATION), (rds.x + plusX) / 2, rds.y + rds.h / 2 + L::Sound::VALUE_OFFSET_Y);
+    spr->unloadFont();
+    UiButton pencil;
+    pencil.initButton(spr, plusX + AUDIO_STEP_BTN_W / 2, rds.y + rds.h / 2, AUDIO_STEP_BTN_W - 2 * BORDER, rds.h - 2 * BORDER, BUTTON_INNER_R, taste, taste, tastenText, "^EDIT:32^", nullptr);
+    pencil.drawButton(false);
 }
 
 void Settings::setBluetooth(bool present, const BtProtocol::LinkView &link, uint32_t version)
@@ -3595,6 +3644,7 @@ void Settings::drawPanel()
         target(ukwValueRect(0), UkwFreqEdit, ukwEditable());
         target(ukwStepRect(1, false), UkwPowerMinus, ukwEditable());
         target(ukwStepRect(1, true), UkwPowerPlus, ukwEditable());
+        target(ukwRdsRect(), UkwRdsEdit, ukwEditable());
         target(ukwToggleRect(true), AmToggle, ukwEditable());
         target(ukwStepRect(2, false), AmFreqMinus, ukwEditable());
         target(ukwStepRect(2, true), AmFreqPlus, ukwEditable());
@@ -3962,6 +4012,7 @@ void Settings::preview(RequestType type)
     r.configuration.ukwEnabled = m_draft.ukwEnabled;
     r.configuration.ukwKhz = m_draft.ukwKhz;
     r.configuration.ukwPower = m_draft.ukwPower;
+    stringutils::safeCopy(r.configuration.rdsName, m_draft.rdsName);
     r.configuration.amMode = m_draft.amMode;
     r.configuration.amKhz = m_draft.amKhz;
     if (!enqueue(r))
@@ -4265,6 +4316,11 @@ void Settings::activate(int id)
     if (id == UkwFreqEdit)
     {
         edit(Edit::UkwFrequency);
+        return;
+    }
+    if (id == UkwRdsEdit)
+    {
+        edit(Edit::RdsName);
         return;
     }
     if (id == AmToggle || id == AmFreqMinus || id == AmFreqPlus)

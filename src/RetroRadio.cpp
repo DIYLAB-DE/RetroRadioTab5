@@ -116,7 +116,7 @@ void RetroRadio::updateCodecIndicator(AudioManager::Codec codec)
     m_codec.clear(farbe(Rolle::GemFlaeche));
     if (codec != AudioManager::Codec::None)
     {
-        // Farben der Formatmarken im SD-Player. WAV hat dort keine eigene Farbe und nimmt wie alle übrigen Formate die von AAC.
+        // Farben der Formatmarken im SD-Player
         using C = AudioManager::Codec;
         const char *label = codec == C::Mp3 ? "MP3" : codec == C::Aac  ? "AAC"
                                                   : codec == C::Flac   ? "FLAC"
@@ -124,6 +124,7 @@ void RetroRadio::updateCodecIndicator(AudioManager::Codec codec)
                                                                        : "WAV";
         const Rolle rolle = codec == C::Mp3 ? Rolle::SDBadgeMp3 : codec == C::Flac ? Rolle::SDBadgeFlac
                                                               : codec == C::Vorbis ? Rolle::SDBadgeOgg
+                                                              : codec == C::Wav    ? Rolle::SDBadgeWav
                                                                                    : Rolle::SDBadgeAac;
         m_codec.loadFont(ComfortaaBold15);
         m_codec.setTextDatum(middle_center);

@@ -24,7 +24,7 @@ Die Anleitungen und Kommentare sind deutsch. Kleine Vorschaubilder öffnen die v
 
 Das Internetradio zeigt 70 Senderplätze auf einer nachgebildeten Analogskala mit beweglichem Zeiger. Favoriten erleichtern die Auswahl der Lieblingssender. Vier magische Augen und acht Visualisierungen begleiten die Wiedergabe, das magische Auge zeigt im Stand die Stärke des WLAN-Empfangs. Lautstärke, Balance und Klang stellst Du direkt am Drehknopf und an den Schiebereglern ein.
 
-Der SD-Player spielt Musik von der eingelegten microSD-Karte. Ordnerauswahl, Playlist mit Titel- und Listenwiederholung, Coveranzeige und acht animierte Kassetten gehören zur Bedienoberfläche.
+Der SD-Player spielt Musik von der eingelegten microSD-Karte. Ordnerauswahl, Playlist mit Titel- und Listenwiederholung, Zufallswiedergabe über die ganze Karte, Coveranzeige und acht animierte Kassetten gehören zur Bedienoberfläche.
 
 Über die Weboberfläche im lokalen Netzwerk bedienst Du das Radio, pflegst und sortierst die Sender, verwaltest die Dateien auf der SD-Karte und wählst Thema und Farben. Zur Dateiübertragung steht auch FTP zur Verfügung.
 
@@ -38,7 +38,7 @@ Der SD-Player spielt Musik von der eingelegten microSD-Karte. Ordnerauswahl, Pla
 | --- | --- |
 | Hauptmenü | Große Uhr mit Datum, WLAN-Anzeige und den drei Symbolen für Radio, SD-Player und Einstellungen. |
 | Radio | Internetradio mit Analogskala, Favoriten, magischem Auge, Visualisierungen und Sleep-Timer. |
-| SD-Player | Musik von der microSD-Karte mit Kassettenansicht, Cover, Playlist und Wiederholung. |
+| SD-Player | Musik von der microSD-Karte mit Kassettenansicht, Cover, Playlist, Wiederholung und Zufallswiedergabe. |
 | Einstellungen | WLAN, Bluetooth, UKW/AM, Zeit, Zeitfenster, Sprache, PIN-Sperre, Klang, Anzeige, Thema, Bildschirm und Geräteinformationen. |
 | Weboberfläche | Fernbedienung, Senderpflege, Systemeinstellungen, Farben, Dateimanager mit FTP und Bildschirmaufnahme im Browser. |
 | Bluetooth-Sender | Optionale Erweiterung für Bluetooth-Kopfhörer und -Lautsprecher, mit optischem Ausgang und UKW-Modulator. |

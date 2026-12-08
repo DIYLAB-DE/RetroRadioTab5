@@ -86,7 +86,7 @@ Der SD-Player verbindet eine animierte Kassette, Coveranzeige, Titelinformatione
 | --- | --- | --- |
 | [![SD-Player mit Cover](bilder/bedienung/sdplayer-cover-wiedergabe-klein.png)](bilder/bedienung/sdplayer-cover-wiedergabe.png) | [![SD-Player pausiert](bilder/bedienung/sdplayer-pause-klein.png)](bilder/bedienung/sdplayer-pause.png) | [![Leere Titelliste](bilder/bedienung/sdplayer-uebersicht-klein.png)](bilder/bedienung/sdplayer-uebersicht.png) |
 
-Der SD-Player spielt Dateien mit den Endungen **MP3, AAC, M4A, FLAC und OGG**. Die Karte steckt im microSD-Kartenleser des Tab5 und wird beim Start eingebunden. Sie muss mit FAT32 formatiert sein, exFAT kann die Firmware nicht lesen. Karten ab 64 GB sind ab Werk meist mit exFAT formatiert und müssen vorher am Rechner auf FAT32 umformatiert werden. RetroRadioTab5 selbst formatiert eine Karte nie, auch nicht bei einem Lesefehler.
+Der SD-Player spielt Dateien mit den Endungen **MP3, AAC, M4A, FLAC, OGG und WAV**, WAV auch mit 96 kHz. Die Karte steckt im microSD-Kartenleser des Tab5 und wird beim Start eingebunden. Sie muss mit FAT32 formatiert sein, exFAT kann die Firmware nicht lesen. Karten ab 64 GB sind ab Werk meist mit exFAT formatiert und müssen vorher am Rechner auf FAT32 umformatiert werden. RetroRadioTab5 selbst formatiert eine Karte nie, auch nicht bei einem Lesefehler.
 
 ### Musik auswählen
 
@@ -115,6 +115,16 @@ Die Farbe der Play-Taste zeigt den gewählten Modus. Die Farben gelten für das 
 | Rot | Gesamte Wiedergabeliste wiederholen | Play mindestens 0,8 Sekunden halten und loslassen. |
 
 Ein kurzer Druck auf Play während laufender Wiedergabe mit aktiver Wiederholung schaltet zurück auf normal, ohne dass der Titel neu beginnt. Pause, Titelsprünge und die Wahl eines Titels in der Liste behalten den Modus. Play setzt eine Pause mit dem gewählten Modus fort. **Stop**, der **Papierkorb** und das Verlassen des Players schalten die Wiederholung aus. Die Listenwiederholung umfasst auch eine Wiedergabeliste mit Titeln aus mehreren Ordnern. Die Wahl wird nicht gespeichert.
+
+### Zufallswiedergabe
+
+Das Symbol mit den zwei gekreuzten Pfeilen links neben dem Ordnersymbol schaltet die Zufallswiedergabe ein. Sie braucht keine Auswahl: Der SD-Player sucht sich auf der ganzen Karte einen zufälligen Titel, hängt ihn unten an die Titelliste und spielt ihn sofort. Dafür wählt er von der obersten Ebene aus Ordner für Ordner zufällig, bis er auf einen Titel trifft, und liest nur die Ordner auf diesem Weg. Auch eine große Karte mit tausenden Titeln braucht deshalb keinen langen Suchlauf. Während ein Titel läuft, steht der nächste schon bereit. Eingeschaltet leuchtet das Symbol im Thema Retro orange.
+
+Die bisherige Titelliste bleibt stehen, die zufälligen Titel kommen darunter. Mit den Buttons für vorherigen und nächsten Titel geht es durch die schon gespielten Titel, am Ende der Liste wird neu gewählt. Ein Titel, der bereits in der Liste steht, kommt erst wieder an die Reihe, wenn sich kein neuer mehr findet. Lässt sich ein Titel nicht abspielen, geht es mit dem nächsten weiter, nach fünf solchen Titeln in Folge endet die Zufallswiedergabe. Findet sie gar keinen Titel, meldet sie **Keine Titel**.
+
+Ein zweiter Tipp auf das Symbol, **Stop**, der **Papierkorb** und das Verlassen des Players schalten die Zufallswiedergabe aus. Die Wahl wird nicht gespeichert. Die Titelwiederholung wirkt auch hier und wiederholt den laufenden Titel.
+
+Jeder Eintrag einer Ordnerebene hat dieselbe Chance. Titel in kleinen Ordnern kommen deshalb etwas öfter an die Reihe als Titel in großen. Ordner mit mehr als 300 Titeln überspringt die Zufallswiedergabe.
 
 ### Ordnercover und Bildgrenzen
 

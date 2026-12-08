@@ -86,7 +86,7 @@ namespace
     constexpr uint32_t FmHalfBitUs = 5;        ///< Halbe Taktperiode zum Chip: rund 100 kHz, mit der Laufzeit der Aufrufe etwas darunter. Er verträgt 400 kHz, verlangt dafür aber Flanken unter 300 ns, die eine handverdrahtete Baugruppe nicht sicher liefert
     constexpr int FmRecoverPulses = 9;         ///< So viele Takte bekommt ein Chip höchstens, der SDA nach einem gestörten Zugriff auf Low hält: acht Datenbits und der Bestätigungsplatz
 
-    constexpr char FirmwareStand[] = "5.7" BT_GIT_STAND;                   ///< Antwort auf HALLO: Nummer des Stands, dahinter „+“ und der Git-Commit des Builds aus git_stand.py, „m“ bei lokalen Änderungen im Pico-Projekt
+    constexpr char FirmwareStand[] = "5.9" BT_GIT_STAND;                   ///< Antwort auf HALLO: Nummer des Stands, dahinter „+“ und der Git-Commit des Builds aus git_stand.py, „m“ bei lokalen Änderungen im Pico-Projekt
     static_assert(sizeof(FirmwareStand) >= 2 && sizeof(FirmwareStand) <= 16, "Der Stand muss 1 bis 15 Zeichen haben, wie BtProtocol::parseHello es verlangt");
     constexpr uint32_t LinkBaud = 115200;                                  ///< UART1 zum Tab5, 8N1 ohne Flusssteuerung. Protokoll in bt-sender/README.md, Gegenstück include/BtProtocol.h im Hauptprojekt
     constexpr int LinkRx = 25;                                             ///< Empfang vom Tab5 G6 (M5-Bus 16)
@@ -1433,7 +1433,7 @@ namespace
             sendLine("FEHLER SPEICHER");
     }
 
-    /** @brief Wertet einen A2DP-Verbindungszustand aus. Eine Verbindung im Zustand STILL vom gespeicherten Gerät oder vom zuletzt angewählten Gerät (Pico ansprechbar bzw. verspätet zustande gekommen) wird übernommen, jede andere ohne laufenden Auftrag wird sofort wieder getrennt. @param address Adresse der Gegenstelle aus der Meldung. */
+    /** @brief Wertet einen A2DP-Verbindungszustand aus. Eine Verbindung im Zustand STILL vom gespeicherten Gerät oder vom zuletzt angewählten Gerät (Pico ansprechbar bzw. verspätet zustande gekommen) wird übernommen, außer TRENNE hat das bis zum nächsten VERBINDE untersagt. Im Zustand VERBINDET zählt nur das angewählte Gerät. Jede andere Verbindung wird sofort wieder getrennt, ihre Trennung beendet keinen laufenden Versuch. @param address Adresse der Gegenstelle aus der Meldung. */
     void handleConnection(esp_a2d_connection_state_t state, const uint8_t *address)
     {
         char addressText[AddressTextSize];
@@ -1442,16 +1442,20 @@ namespace
         if (state == ESP_A2D_CONNECTION_STATE_CONNECTED)
         {
             const bool stored = s_storedValid && memcmp(address, s_storedAddress, ESP_BD_ADDR_LEN) == 0;
-            if (s_state == LinkState::Idle && (stored || memcmp(address, s_peer, ESP_BD_ADDR_LEN) == 0))
+            if (s_state == LinkState::Idle && s_listenAllowed && (stored || memcmp(address, s_peer, ESP_BD_ADDR_LEN) == 0))
             {
                 log_i("VERBINDUNG eingehend von %s, %s", addressText, stored ? "gespeichertes Gerät" : "zuletzt angewähltes Gerät");
                 s_startupPending = false;
                 s_source.adoptPeer(address);
                 beginConnect(address, stored ? s_storedName : knownName(address), 0);
             }
-            if (s_state != LinkState::Connecting)
+            const bool connecting = s_state == LinkState::Connecting;
+            if (!connecting || memcmp(address, s_peer, ESP_BD_ADDR_LEN) != 0)
             {
-                log_w("VERBINDUNG von %s im Zustand %s nicht erlaubt, trenne", addressText, StateNames[static_cast<size_t>(s_state)]);
+                if (connecting)
+                    log_w("VERBINDUNG von %s statt des angewählten Geräts, trenne", addressText);
+                else
+                    log_w("VERBINDUNG von %s im Zustand %s nicht erlaubt, trenne", addressText, StateNames[static_cast<size_t>(s_state)]);
                 esp_bd_addr_t peer;
                 memcpy(peer, address, ESP_BD_ADDR_LEN);
                 esp_a2d_source_disconnect(peer);
@@ -1477,10 +1481,10 @@ namespace
         {
             if (s_forgetPending)
                 finishForget("getrennt");
-            // Bluedroid meldet eine Trennung oft zweimal (Funkverbindung und A2DP). Die zweite trifft auf den Zustand still oder einen Versuch, der noch nicht läuft.
+            // Bluedroid meldet eine Trennung oft zweimal (Funkverbindung und A2DP). Die zweite trifft auf den Zustand still oder einen Versuch, der noch nicht läuft. Die Trennung eines eben abgewiesenen fremden Geräts gilt nicht als Abweisung des angewählten.
             if (s_state == LinkState::Connected)
                 endLink("getrennt");
-            else if (s_state == LinkState::Connecting && s_attemptActive)
+            else if (s_state == LinkState::Connecting && s_attemptActive && memcmp(address, s_peer, ESP_BD_ADDR_LEN) == 0)
                 failAttempt("abgewiesen");
         }
     }
@@ -1517,6 +1521,9 @@ namespace
     /** @brief Verarbeitet alle Meldungen der Bluetooth-Tasks. */
     void serviceEvents()
     {
+        // Ist die Queue in setup() nicht angelegt worden, gibt es nichts abzuholen. xQueueReceive mit nullptr bräche ab.
+        if (!s_events)
+            return;
         LinkEvent event;
         while (xQueueReceive(s_events, &event, 0) == pdTRUE)
         {
@@ -2107,7 +2114,7 @@ void setup()
     log_i("SPEICHER Heap frei %u Byte, größter Block %u Byte", static_cast<unsigned>(ESP.getFreeHeap()), static_cast<unsigned>(ESP.getMaxAllocHeap()));
     // Bleibt loop() hängen, startet der Wachhund des Kerns den Pico neu, statt dass er stumm am Bus hängt. loop() meldet sich alle LoopPauseMs.
     enableLoopWDT();
-    log_i("WACHHUND %u s für loop() und I2S-Task", static_cast<unsigned>(CONFIG_ESP_TASK_WDT_TIMEOUT_S));
+    log_i("WACHHUND %u s für loop(), I2S-Task%s", static_cast<unsigned>(CONFIG_ESP_TASK_WDT_TIMEOUT_S), s_opticalTask ? " und optischen Task" : "");
     // Begrüßung ohne Anfrage: Hält das Tab5 die UART nach einem Neustart des Pico noch offen, erfährt es so davon und schickt Stumm, Rate und die UKW-Wünsche erneut. Der Pico beginnt stumm und mit den Vorgaben des Modulators. Das Zeilenende davor schließt beim Tab5 die Zeile ab, die mit den Nullbytes des Resets begonnen hat. Ohne es verwirft das Tab5 die Begrüßung als Teil dieser ungültigen Zeile.
     Serial1.write('\n');
     sendLine("HALLO STAND=%s", FirmwareStand);

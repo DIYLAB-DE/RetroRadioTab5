@@ -134,23 +134,25 @@ namespace SdPlayerTab5Layout
         constexpr int LINE = RL::Footer::LINE;     ///< Original 1
     }
 
-    /** @brief Vier Symbolbuttons rechts unten im Raster der Radiobuttons X1 bis X4, alle so breit wie das Haus. */
+    /** @brief Fünf Symbolbuttons rechts unten im Raster der Radiobuttons X0 bis X4, alle so breit wie das Haus. */
     namespace Buttons
     {
-        constexpr int Y = RL::Buttons::Y;         ///< Original 435
-        constexpr int H = RL::Buttons::H;         ///< Original 45
-        constexpr int W = RL::Buttons::W;         ///< 68, Original 45 bis 75 je nach Text
-        constexpr int POWER_X = RL::Buttons::X4;  ///< 1212, Original 755
-        constexpr int RESET_X = RL::Buttons::X3;  ///< 1129, Original 678
-        constexpr int CLEAR_X = RL::Buttons::X2;  ///< 1046, Original 598
-        constexpr int BROWSE_X = RL::Buttons::X1; ///< 963, Original 513
+        constexpr int Y = RL::Buttons::Y;          ///< Original 435
+        constexpr int H = RL::Buttons::H;          ///< Original 45
+        constexpr int W = RL::Buttons::W;          ///< 68, Original 45 bis 75 je nach Text
+        constexpr int POWER_X = RL::Buttons::X4;   ///< 1212, Original 755
+        constexpr int RESET_X = RL::Buttons::X3;   ///< 1129, Original 678
+        constexpr int CLEAR_X = RL::Buttons::X2;   ///< 1046, Original 598
+        constexpr int BROWSE_X = RL::Buttons::X1;  ///< 963, Original 513
+        constexpr int SHUFFLE_X = RL::Buttons::X0; ///< 880, Zufallswiedergabe auf dem Platz des Favoriten-Buttons im Radio, ohne Vorbild im Original
     }
 
-    /** @brief Akkusymbol hochkant links neben dem Ordner-Button im Abstand der Buttons untereinander, in jeder Anzeigeart an derselben Stelle. Nur mit erkanntem Akku, ohne Vorbild im Original. */
+    /** @brief Akkusymbol hochkant an derselben Stelle wie im Radio: links neben dem Shuffle-Button, im Goniometermodus mittig zwischen Pegelsäulen und Shuffle-Button. Nur mit erkanntem Akku, ohne Vorbild im Original. */
     namespace Battery
     {
-        constexpr int X = Buttons::BROWSE_X - RL::Buttons::GAP - RL::Battery::W; ///< 921
-        constexpr int Y = RL::Battery::Y;                                        ///< 653
+        constexpr int X = RL::Battery::X;             ///< 838
+        constexpr int GONIO_X = RL::Battery::GONIO_X; ///< 845
+        constexpr int Y = RL::Battery::Y;             ///< 653
     }
 
     /** @brief Dateidialog 1,5-fach mittig. Alle Innenmaße relativ zur linken oberen Ecke. */

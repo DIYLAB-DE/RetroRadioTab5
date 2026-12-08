@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <new>
 #include <strings.h>
 
 namespace
@@ -46,7 +47,12 @@ bool SdPlayer::begin(lgfx::LGFX_Device &display, VisualizerView &visualizer, SdP
     m_callbacks = callbacks;
     if (!m_tracks)
         m_tracks = static_cast<Track *>(heap_caps_calloc(MaxTracks, sizeof(Track), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    if (!m_tracks || !prepareGraphics())
+    if (!m_shuffleWork)
+    {
+        void *memory = heap_caps_malloc(sizeof(SdFileRequest), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        m_shuffleWork = memory ? new (memory) SdFileRequest() : nullptr;
+    }
+    if (!m_tracks || !m_shuffleWork || !prepareGraphics())
         return false;
     if (!m_explorer.begin(display, {this, fileRequest, filesSelected}))
         return false;
@@ -57,6 +63,7 @@ bool SdPlayer::begin(lgfx::LGFX_Device &display, VisualizerView &visualizer, SdP
 SdPlayer::~SdPlayer()
 {
     heap_caps_free(m_tracks);
+    heap_caps_free(m_shuffleWork);
     for (auto *pixels : m_bitmaps)
         heap_caps_free(pixels);
     free(m_emptyFolderIcon);
@@ -89,6 +96,9 @@ void SdPlayer::hide()
     m_playbackId = m_confirmedId = m_pending = 0;
     m_stopping = false;
     m_repeat = RepeatMode::Off;
+    stopShuffle();
+    m_shuffleRequest = 0;
+    m_browseAfterShuffle = false;
     resetTrack();
 }
 
@@ -152,6 +162,9 @@ void SdPlayer::setServices(const SdServiceStatus &status)
         m_stopping = stopping;
         m_playbackId = m_confirmedId = 0;
         m_repeat = RepeatMode::Off;
+        stopShuffle();
+        m_shuffleRequest = 0;
+        m_browseAfterShuffle = false;
         resetTrack();
         if (changedMedium)
         {
@@ -249,6 +262,7 @@ bool SdPlayer::restartPlaylist()
 bool SdPlayer::stop()
 {
     m_repeat = RepeatMode::Off;
+    stopShuffle();
     if (!request(SdPlayerAction::Type::Stop))
         return false;
     m_playbackId = m_confirmedId = 0;
@@ -268,6 +282,189 @@ void SdPlayer::clear()
     m_confirmClear = false;
     m_cassetteDesignIdx = (m_cassetteDesignIdx + 1 + (millis() % 7)) % 8;
     invalidate();
+}
+
+uint32_t SdPlayer::newTrackId()
+{
+    uint32_t id;
+    bool used;
+    do
+    {
+        id = ++m_nextTrackId;
+        used = id == 0;
+        for (size_t j = 0; j < m_count; ++j)
+            used |= m_tracks[j].id == id;
+    } while (used);
+    return id;
+}
+
+void SdPlayer::startShuffle(bool startNow)
+{
+    m_shuffleStart = m_shuffleStart || startNow;
+    m_shuffleAttempts = 0;
+    m_shuffleDepth = 0;
+    m_shuffleFallback = false;
+    // Ein abgebrochener Auftrag belegt den Dienst noch. Sein Ergebnis setzt den Weg in der Wurzel fort.
+    if (!m_shuffleRequest)
+        queueShuffleFolder("/");
+}
+
+void SdPlayer::queueShuffleFolder(const char *path)
+{
+    stringutils::safeCopy(m_shuffleWork->path, path);
+    m_shuffleQueued = true;
+}
+
+bool SdPlayer::sendShuffleFolder()
+{
+    auto &request = *m_shuffleWork;
+    request.kind = SdFileRequest::Kind::List;
+    request.requestId = 0x80000000u | (++m_shuffleSequence & 0x7fffffffu);
+    request.mediaGeneration = m_services.mediaGeneration;
+    request.selectionCount = 0;
+    if (!fileRequest(this, request))
+    {
+        m_shuffleRetryAt = m_now + ShuffleRetryDelay;
+        return false;
+    }
+    m_shuffleRequest = request.requestId;
+    m_shuffleQueued = false;
+    m_shuffleRetryAt = m_now;
+    return true;
+}
+
+void SdPlayer::acceptShuffle(const SdFileResult &result)
+{
+    m_shuffleRequest = 0;
+    if (m_browseAfterShuffle)
+    {
+        // Der Dateidialog hat Vorrang und öffnet in update(). Stand noch kein Titel fest, endet die Zufallswiedergabe, sonst würfelt sie nach dem Schließen weiter.
+        if (m_shuffleStart)
+            stopShuffle();
+        return;
+    }
+    if (!m_shuffle || result.mediaGeneration != m_services.mediaGeneration)
+        return;
+    if (result.state == SdFileResult::State::Cancelled)
+    {
+        m_shuffleDepth = 0;
+        queueShuffleFolder("/");
+        return;
+    }
+    if (result.state == SdFileResult::State::Data && result.count && result.entries)
+    {
+        // Jeder Eintrag des Ordners hat dieselbe Chance, ein Ordner führt eine Ebene tiefer
+        const SdFileEntry &entry = result.entries[m_callbacks.random() % result.count];
+        if (entry.directory && m_shuffleDepth < MaxShuffleDepth)
+        {
+            ++m_shuffleDepth;
+            queueShuffleFolder(entry.path);
+            return;
+        }
+        if (!entry.directory)
+        {
+            size_t listed = m_count;
+            for (size_t i = 0; i < m_count && listed == m_count; ++i)
+                if (!strcmp(m_tracks[i].file.path, entry.path))
+                    listed = i;
+            if (listed == m_count)
+            {
+                queueShuffle(entry);
+                return;
+            }
+            // Ein schon gelisteter Titel ist nur Ersatz, falls die weiteren Versuche nichts Neues finden. Der laufende und gescheiterte Titel scheiden aus.
+            if (!m_tracks[listed].failed && (listed != m_selected || !m_playbackId))
+            {
+                m_shuffleSpare = entry;
+                m_shuffleFallback = true;
+            }
+        }
+    }
+    retryShuffle();
+}
+
+void SdPlayer::retryShuffle()
+{
+    if (++m_shuffleAttempts < MaxShuffleAttempts)
+    {
+        m_shuffleDepth = 0;
+        queueShuffleFolder("/");
+        return;
+    }
+    if (m_shuffleFallback)
+    {
+        queueShuffle(m_shuffleSpare);
+        return;
+    }
+    stopShuffle();
+    m_localError = true;
+    m_message = SdPlayerKey::NoTitles;
+    m_dirty |= Header;
+}
+
+void SdPlayer::queueShuffle(const SdFileEntry &entry)
+{
+    m_shuffleAttempts = 0;
+    m_shuffleFallback = false;
+    // Wartet die Wiedergabe schon am Ende der Liste, startet der neue Titel sofort
+    const bool waiting = m_playbackId && (m_playback.state == SdPlaybackStatus::State::Ended || m_playback.state == SdPlaybackStatus::State::Error) && m_selected + 1 == m_count;
+    size_t remove = m_count;
+    for (size_t i = 0; i < m_count && remove == m_count; ++i)
+        if (!strcmp(m_tracks[i].file.path, entry.path))
+            remove = i;
+    Track track;
+    if (remove < m_count)
+        track = m_tracks[remove];
+    else
+    {
+        track = {newTrackId(), entry, false, false};
+        if (m_count == MaxTracks)
+            remove = m_selected == 0 && m_playbackId ? 1 : 0;
+    }
+    if (remove < m_count)
+    {
+        std::memmove(m_tracks + remove, m_tracks + remove + 1, (m_count - remove - 1) * sizeof(Track));
+        --m_count;
+        if (m_selected > remove)
+            --m_selected;
+    }
+    track.played = track.failed = false;
+    m_tracks[m_count++] = track;
+    if (m_selected >= m_count)
+        m_selected = m_count - 1;
+    clearCursor();
+    m_localError = false;
+    m_dirty |= Tape | List | Header | Metadata | Controls;
+    if (m_shuffleStart || waiting)
+    {
+        m_shuffleStart = false;
+        play(m_count - 1);
+    }
+    else
+        revealSelected();
+}
+
+void SdPlayer::stopShuffle()
+{
+    if (m_shuffleRequest)
+    {
+        m_shuffleWork->kind = SdFileRequest::Kind::Cancel;
+        m_shuffleWork->requestId = m_shuffleRequest;
+        fileRequest(this, *m_shuffleWork);
+    }
+    m_shuffle = m_shuffleStart = m_shuffleQueued = false;
+    m_dirty |= Controls;
+}
+
+void SdPlayer::skipFailedShuffle()
+{
+    if (++m_shuffleFailures >= MaxShuffleFailures)
+    {
+        stopShuffle();
+        return;
+    }
+    if (m_selected + 1 < m_count)
+        play(m_selected + 1);
 }
 
 bool SdPlayer::addFiles(const SdFileEntry *entries, size_t count)
@@ -306,15 +503,7 @@ bool SdPlayer::addFiles(const SdFileEntry *entries, size_t count)
             duplicate |= strcmp(m_tracks[j].file.path, entries[i].path) == 0;
         if (duplicate)
             continue;
-        uint32_t id;
-        bool used;
-        do
-        {
-            id = ++m_nextTrackId;
-            used = id == 0;
-            for (size_t j = 0; j < m_count; ++j)
-                used |= m_tracks[j].id == id;
-        } while (used);
+        const uint32_t id = newTrackId();
         m_tracks[m_count++] = {id, entries[i], false, false};
     }
     if (added)
@@ -327,6 +516,11 @@ bool SdPlayer::addFiles(const SdFileEntry *entries, size_t count)
 
 bool SdPlayer::acceptFiles(const SdFileResult &result)
 {
+    if (m_shuffleRequest && result.requestId == m_shuffleRequest)
+    {
+        acceptShuffle(result);
+        return true;
+    }
     const bool wasOpen = m_explorer.active();
     const bool accepted = m_explorer.acceptResult(result);
     if (wasOpen && !m_explorer.active())
@@ -379,6 +573,7 @@ void SdPlayer::setPlayback(const SdPlaybackStatus &status)
         m_playbackId = m_confirmedId = m_pending = 0;
         m_stopping = false;
         m_repeat = RepeatMode::Off;
+        stopShuffle();
         resetTrack();
         m_playback.state = SdPlaybackStatus::State::Stopped;
         m_dirty |= Header | Controls;
@@ -407,14 +602,20 @@ void SdPlayer::setPlayback(const SdPlaybackStatus &status)
     if (m_playback.durationKnown && m_playback.positionSeconds > m_playback.durationSeconds)
         m_playback.positionSeconds = m_playback.durationSeconds;
     if (status.fileConfirmed)
+    {
         m_confirmedId = m_playbackId;
+        m_shuffleFailures = 0;
+    }
     if (status.state == SdPlaybackStatus::State::Error)
     {
+        const bool firstError = m_terminalId != m_playbackId;
         m_terminalId = m_playbackId;
         m_tracks[m_selected].failed = true;
         m_coverReady = false;
         m_dirty |= Cover;
         m_dirty |= List;
+        if (firstError && m_shuffle && m_visible)
+            skipFailedShuffle();
     }
     if (status.state == SdPlaybackStatus::State::Ended && m_confirmedId == m_playbackId && m_terminalId != m_playbackId)
     {
@@ -616,6 +817,8 @@ SdPlayer::Rect SdPlayer::bounds(Hit hit) const
         return {SL::Buttons::RESET_X, SL::Buttons::Y, SL::Buttons::W, SL::Buttons::H};
     case Hit::Power:
         return {SL::Buttons::POWER_X, SL::Buttons::Y, SL::Buttons::W, SL::Buttons::H};
+    case Hit::Shuffle:
+        return {SL::Buttons::SHUFFLE_X, SL::Buttons::Y, SL::Buttons::W, SL::Buttons::H};
     case Hit::Track:
         return {ListX, ListY, ListWidth, ListHeight};
     case Hit::Tape:
@@ -634,7 +837,7 @@ SdPlayer::Hit SdPlayer::hitAt(int x, int y, int &row) const
     row = -1;
     if (x < 0 || x >= SL::WIDTH || y < 0 || y >= SL::HEIGHT)
         return Hit::None;
-    const Hit hits[] = {Hit::Previous, Hit::Play, Hit::Pause, Hit::Stop, Hit::Next, Hit::Browse, Hit::Clear, Hit::Reset, Hit::Power, Hit::Tape, Hit::Progress, Hit::Track, Hit::Visualizer};
+    const Hit hits[] = {Hit::Previous, Hit::Play, Hit::Pause, Hit::Stop, Hit::Next, Hit::Browse, Hit::Clear, Hit::Reset, Hit::Power, Hit::Shuffle, Hit::Tape, Hit::Progress, Hit::Track, Hit::Visualizer};
     for (auto hit : hits)
         if (bounds(hit).contains(x, y))
         {
@@ -678,7 +881,15 @@ void SdPlayer::activate(Hit hit, int row)
         request(SdPlayerAction::Type::Mute);
         break;
     case Hit::Browse:
-        if (m_services.media == SdServiceStatus::Media::Ready && m_services.list)
+        // Der Dienst nimmt nur einen Ordnerauftrag an. Läuft noch einer der Zufallswiedergabe, öffnet der Dialog nach dessen Abbruch.
+        if (m_shuffleRequest)
+        {
+            m_browseAfterShuffle = true;
+            m_shuffleWork->kind = SdFileRequest::Kind::Cancel;
+            m_shuffleWork->requestId = m_shuffleRequest;
+            fileRequest(this, *m_shuffleWork);
+        }
+        else if (m_services.media == SdServiceStatus::Media::Ready && m_services.list)
             m_explorer.open(m_services.mediaGeneration, m_language, m_services.collect);
         else
         {
@@ -694,6 +905,33 @@ void SdPlayer::activate(Hit hit, int row)
         break;
     case Hit::Reset:
         openDialog(hit);
+        break;
+    case Hit::Shuffle:
+        if (m_shuffle)
+            stopShuffle();
+        else if (!m_callbacks.random)
+            break;
+        else if (m_services.media != SdServiceStatus::Media::Ready || !m_services.list)
+        {
+            request(SdPlayerAction::Type::RetryMedia);
+            m_localError = true;
+            m_message = stateText();
+            m_dirty |= Metadata;
+        }
+        else
+        {
+            m_shuffle = true;
+            m_shuffleFailures = 0;
+            startShuffle(true);
+            if (!m_shuffleRequest && !sendShuffleFolder())
+            {
+                stopShuffle();
+                m_localError = true;
+                m_message = SdPlayerKey::QueueError;
+                m_dirty |= Header;
+            }
+        }
+        m_dirty |= Controls;
         break;
     case Hit::Power:
         // Kurz getippt beendet das Haus die Wiedergabe und führt ohne Dialog ins Hauptmenü, gehalten öffnet es den Schlaftimer.
@@ -1058,7 +1296,7 @@ SdPlayerKey SdPlayer::stateText() const
 
 void SdPlayer::drawControls()
 {
-    const Hit hits[] = {Hit::Previous, Hit::Play, Hit::Pause, Hit::Stop, Hit::Next, Hit::Browse, Hit::Clear, Hit::Reset, Hit::Power};
+    const Hit hits[] = {Hit::Previous, Hit::Play, Hit::Pause, Hit::Stop, Hit::Next, Hit::Browse, Hit::Clear, Hit::Reset, Hit::Power, Hit::Shuffle};
     // Der Wiederholungsmodus bleibt auch während der Pause und zwischen zwei Titeln sichtbar, nach einem Lesefehler wie im Stopp nicht
     const auto state = m_playback.state;
     const bool active = state == SdPlaybackStatus::State::Starting || state == SdPlaybackStatus::State::Playing || state == SdPlaybackStatus::State::Paused || state == SdPlaybackStatus::State::Ended;
@@ -1070,9 +1308,13 @@ void SdPlayer::drawControls()
     char play[24];
     snprintf(play, sizeof(play), "^PLAY:48:%04X^", farbe(playRole));
     m_buttons[1].setLabelText(play);
+    // Die aktive Zufallswiedergabe leuchtet in der Farbe des laufenden Play-Symbols
+    char shuffle[24];
+    snprintf(shuffle, sizeof(shuffle), "^SHUFFLE:48:%04X^", farbe(m_shuffle ? Rolle::SDPlayLaeuft : Rolle::GemAkzent));
+    m_buttons[9].setLabelText(shuffle);
     drawPause();
     const uint16_t panel = farbe(Rolle::GemFlaeche), ground = farbe(Rolle::GemGrund);
-    for (int i = 0; i < 9; ++i)
+    for (int i = 0; i < 10; ++i)
     {
         if (i == 2)
             continue;
@@ -1332,6 +1574,7 @@ void SdPlayer::draw()
             int tw = m_details.textWidth(type) + D::BADGE_PAD, rw = rate[0] ? m_details.textWidth(rate) + D::BADGE_PAD : 0, x = detailsW - tw - D::BADGE_RIGHT;
             const uint16_t color = farbe(!strcmp(type, "MP3") ? Rolle::SDBadgeMp3 : !strcmp(type, "FLAC") ? Rolle::SDBadgeFlac
                                                                                 : !strcmp(type, "OGG")    ? Rolle::SDBadgeOgg
+                                                                                : !strcmp(type, "WAV")    ? Rolle::SDBadgeWav
                                                                                                           : Rolle::SDBadgeAac);
             maxTrackWidth = detailsW - D::TEXT_X - tw - rw - (rw ? D::BADGE_GAP : 0) - D::BADGE_RIGHT - D::TRACK_GAP;
             constexpr int badgeMid = D::BADGE_Y + D::BADGE_H / 2;
@@ -1430,6 +1673,17 @@ void SdPlayer::update(uint32_t now, AudioManager &audio)
         clearCursor();
         revealSelected();
     }
+    // Die Zufallswiedergabe hält hinter dem laufenden Titel einen gewürfelten bereit, damit das Titelende ohne Suchpause weiterschaltet. Ein abgelehnter Auftrag wird nach ShuffleRetryDelay wiederholt.
+    // Der Dienst nimmt während der Zustellung eines Ergebnisses keinen Auftrag an, deshalb öffnet der wartende Dateidialog erst hier.
+    if (m_browseAfterShuffle && !m_shuffleRequest)
+    {
+        m_browseAfterShuffle = false;
+        activate(Hit::Browse, -1);
+    }
+    if (m_shuffle && !m_explorer.active() && !m_shuffleRequest && !m_shuffleQueued && m_playbackId && m_selected + 1 >= m_count)
+        startShuffle(false);
+    if (m_shuffle && !m_explorer.active() && m_shuffleQueued && !m_shuffleRequest && static_cast<int32_t>(now - m_shuffleRetryAt) >= 0)
+        sendShuffleFolder();
     // Gehalten öffnet das Haus den Schlaftimer noch bei aufliegendem Finger.
     if (m_hit == Hit::Power && !m_cancelled && !m_held && static_cast<int32_t>(now - m_pressTime) >= static_cast<int32_t>(HomeHold))
     {
@@ -1554,7 +1808,7 @@ uint32_t SdPlayer::displayKbps(const char *path, uint32_t bitRate)
     if (!bitRate)
         return 0;
     const char *ext = path ? strrchr(path, '.') : nullptr;
-    if (ext && !strcasecmp(ext, ".flac"))
+    if (ext && (!strcasecmp(ext, ".flac") || !strcasecmp(ext, ".wav")))
         return bitRate / 1000;
     // Wie snapToStandardBitrate im Original: nächstgelegene Standardrate, damit die mittelnde VBR-Schätzung nicht laufend neu zeichnen lässt.
     constexpr uint16_t rates[] = {32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320};
