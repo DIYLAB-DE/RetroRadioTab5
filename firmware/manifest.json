@@ -2,9 +2,9 @@
   "format": 1,
   "name": "RetroRadioTab5",
   "chip": "ESP32-P4",
-  "version": "v26.12.1",
-  "datum": "01.12.2026",
-  "quelle": "https://github.com/DIYLAB-DE/RetroRadioTab5/tree/v26.12.1",
+  "version": "v26.12.8",
+  "datum": "08.12.2026",
+  "quelle": "https://github.com/DIYLAB-DE/RetroRadioTab5/tree/v26.12.8",
   "flash_groesse": 16777216,
   "fassungen": [
     {
@@ -15,7 +15,7 @@
       "dateien": [
         {
           "name": "bootloader.bin",
-          "pfad": "v26.12.1/tab5_basis/bootloader.bin",
+          "pfad": "v26.12.8/tab5_basis/bootloader.bin",
           "adresse": 8192,
           "groesse": 21472,
           "sha256": "65a700971f803a7dcbc0cc94e59d7ffe1449c6b42586d10fc02e735014c40039",
@@ -23,7 +23,7 @@
         },
         {
           "name": "partitions.bin",
-          "pfad": "v26.12.1/tab5_basis/partitions.bin",
+          "pfad": "v26.12.8/tab5_basis/partitions.bin",
           "adresse": 32768,
           "groesse": 3072,
           "sha256": "5b30e0aa4a2758647565314087503a6a45f976e9467bc9eef022c6ea2537e21a",
@@ -31,11 +31,11 @@
         },
         {
           "name": "firmware.bin",
-          "pfad": "v26.12.1/tab5_basis/firmware.bin",
+          "pfad": "v26.12.8/tab5_basis/firmware.bin",
           "adresse": 5373952,
-          "groesse": 4943456,
-          "sha256": "4a938f043388dbd303dc7b73060dc1ee69b9ad0337c8a6cd0cd8f22369c0a0a3",
-          "md5": "fc5d3e2f0a5a3a79358424382cbf5830"
+          "groesse": 4950080,
+          "sha256": "55ad02012c85348e16c5ad3df362f5ccc73f577c73854417508521c1c323dc4d",
+          "md5": "ca007607ec3e5c7ed6ea8998807b8939"
         }
       ],
       "loeschen": [
