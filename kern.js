@@ -18,14 +18,13 @@ const TYP_DATEN = 1;
 /** USB-Kennung des USB-Serial-JTAG im ESP32-P4, dieselbe wie im geprüften Upload. */
 export const TAB5_KENNUNGEN = [{ usbVendorId: 0x303a, usbProductId: 0x1001 }];
 
-/** Fehler mit Textschlüssel für die Oberfläche. werte füllt die Platzhalter des Textes, geschrieben sagt, ob schon in den Flash geschrieben wurde. */
+/** Fehler mit Textschlüssel für die Oberfläche. werte füllt die Platzhalter des Textes. */
 export class FlasherFehler extends Error {
-  constructor(schluessel, werte = {}, geschrieben = false) {
+  constructor(schluessel, werte = {}) {
     super(schluessel);
     this.name = "FlasherFehler";
     this.schluessel = schluessel;
     this.werte = werte;
-    this.geschrieben = geschrieben;
   }
 }
 
@@ -47,6 +46,16 @@ function pfadErlaubt(pfad) {
 }
 
 export const FIREFOX_AB = 160; // älteste Firefox-Version, mit der der Ablauf an einem Gerät geprüft ist
+
+/**
+ * Ob der Browser auf einem Smartphone oder Tablet läuft. Auf Android-Tablets kann mobile in navigator.userAgentData false sein, deshalb zählt zusätzlich die Browserkennung. In der Desktopansicht gibt sich ein Android-Browser als Rechner aus und wird nicht erkannt.
+ * @param {{mobile?: boolean} | undefined} daten navigator.userAgentData, undefined in Browsern ohne diese Schnittstelle
+ * @param {string} kennung navigator.userAgent
+ * @returns {boolean} true für Smartphone oder Tablet
+ */
+export function istMobil(daten, kennung) {
+  return daten?.mobile === true || /Android|iPhone|iPad|iPod/i.test(kennung);
+}
 
 /**
  * Ob der Browser für den Web-Flasher freigegeben ist. Freigegeben sind Browser auf Chromium-Grundlage (Chrome, Edge, Opera) und Firefox ab FIREFOX_AB am Rechner. Andere Browser und ältere Firefox-Versionen bleiben gesperrt, auch wenn sie Web Serial anbieten, ebenso Smartphones und Tablets: Mit ihnen ist der Ablauf nicht geprüft.

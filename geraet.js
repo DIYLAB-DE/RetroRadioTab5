@@ -1,7 +1,7 @@
 /** Zugriff auf das Tab5 über Web Serial und esptool-js. Nur diese Datei kennt die Bibliothek, die Seite arbeitet mit dem Objekt aus verbindeGeraet(). */
 
 import { ESPLoader, Transport } from "./esptool-js/bundle.js";
-import { CHIP_NAME, FlasherFehler, TAB5_KENNUNGEN, istTab5Anschluss, md5Hex, pruefeBrowser } from "./kern.js";
+import { CHIP_NAME, FlasherFehler, TAB5_KENNUNGEN, istMobil, istTab5Anschluss, md5Hex, pruefeBrowser } from "./kern.js";
 
 const BAUD = 115200; // Am USB-Serial-JTAG ohne Wirkung auf das Tempo. Gleich der Geschwindigkeit des ROM-Bootloaders, damit esptool-js den Anschluss nicht für einen Wechsel schließt und neu öffnet.
 const RESET_MS = 100; // Dauer des Resetpulses über RTS
@@ -26,7 +26,7 @@ export function browserHinweis() {
     firefox: firefox ? Number(firefox[1]) : null,
     serial: "serial" in navigator,
     marken: daten?.brands?.map((marke) => marke.brand) ?? null,
-    mobil: daten?.mobile ?? /Android|iPhone|iPad|iPod/i.test(navigator.userAgent),
+    mobil: istMobil(daten, navigator.userAgent),
   });
 }
 
