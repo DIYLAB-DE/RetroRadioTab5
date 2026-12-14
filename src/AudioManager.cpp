@@ -446,6 +446,10 @@ void AudioManager::handleInfo(const Audio::msg_t &msg)
             m_codec.store(Codec::None);
     }
 
+    // Nur die beiden Meldungen der Stream-Überwachung kommen ins Log: "slow stream" nach 2 s Engpass im Eingangspuffer, "Stream lost" vor dem selbsttätigen Neuverbinden der Bibliothek. Beide entstehen in audio.loop() im Task radio-audio, der Logger reiht nur ein und wartet nicht. Andere Info-Meldungen kommen auch aus dem Audio-Task der Bibliothek.
+    if (strstr(msg.msg, "slow stream") || strstr(msg.msg, "Stream lost"))
+        LOG_WARNING_F("Radio Stream: %s", msg.msg);
+
     enqueueEvent_(AudioManagerEventType::INFO, msg.msg);
 }
 

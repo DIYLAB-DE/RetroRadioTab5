@@ -1101,18 +1101,50 @@ void SdPlayer::drawCover()
     const bool hasTrackText = (m_currentAudioFile[0] != '\0' || (preferredText && preferredText[0] != '\0'));
     if (hasTrackText)
     {
+        // Initialen aus Wortanfängen (max. 3 Zeichen). OrbitronLight48 enthält nur Ziffern, Großbuchstaben und „?“: Ä, Ö und Ü werden zu A, O und U, beginnt ein Wort mit einem anderen Zeichen außerhalb von ASCII, entfallen die Initialen.
+        constexpr unsigned char FIRST_NON_ASCII = 0x80; ///< Bytes ab hier gehören zu einem UTF-8-Zeichen außerhalb von ASCII
+        constexpr unsigned char UTF8_LEAD_C3 = 0xC3;    ///< Erstes Byte von Ä, Ö, Ü, ä, ö und ü in UTF-8
+        const auto umlautBase = [](const unsigned char *s) -> char
+        {
+            if (s[0] != UTF8_LEAD_C3)
+                return '\0';
+
+            switch (s[1])
+            {
+            case 0x84: // Ä
+            case 0xA4: // ä
+                return 'A';
+            case 0x96: // Ö
+            case 0xB6: // ö
+                return 'O';
+            case 0x9C: // Ü
+            case 0xBC: // ü
+                return 'U';
+            default:
+                return '\0';
+            }
+        };
         char initials[4] = {0};
+        bool drawable = true;
         {
             int n = 0;
             bool inWord = false;
             for (const char *p = baseName; *p && n < 3; ++p)
             {
-                if (isalnum((unsigned char)*p) && !inWord)
+                const unsigned char c = static_cast<unsigned char>(*p);
+                const bool wordChar = isalnum(c) || c >= FIRST_NON_ASCII;
+                if (wordChar && !inWord)
                 {
-                    initials[n++] = (char)toupper((unsigned char)*p);
+                    const char letter = (c >= FIRST_NON_ASCII) ? umlautBase(reinterpret_cast<const unsigned char *>(p)) : static_cast<char>(toupper(c));
+                    if (letter == '\0')
+                    {
+                        drawable = false;
+                        break;
+                    }
+                    initials[n++] = letter;
                     inWord = true;
                 }
-                else if (!isalnum((unsigned char)*p))
+                else if (!wordChar)
                 {
                     inWord = false;
                 }
@@ -1128,12 +1160,15 @@ void SdPlayer::drawCover()
             }
         }
 
-        // Orbitron Light 48, das Original nutzt die Bitmapschrift Orbitron_Light_32
-        m_sprCover->loadFont(OrbitronLight48);
-        m_sprCover->setTextDatum(TL_DATUM);
-        m_sprCover->setTextColor(farbe(Rolle::SDCoverInitialen));
-        m_sprCover->drawString(initials, SL::Cover::INITIALS_XY, SL::Cover::INITIALS_XY);
-        m_sprCover->unloadFont();
+        if (drawable)
+        {
+            // Orbitron Light 48, das Original nutzt die Bitmapschrift Orbitron_Light_32
+            m_sprCover->loadFont(OrbitronLight48);
+            m_sprCover->setTextDatum(TL_DATUM);
+            m_sprCover->setTextColor(farbe(Rolle::SDCoverInitialen));
+            m_sprCover->drawString(initials, SL::Cover::INITIALS_XY, SL::Cover::INITIALS_XY);
+            m_sprCover->unloadFont();
+        }
     }
 
     // Textzeile unten: mit Titel der Name rechtsbündig, ohne Titel der Platzhalter zentriert mit erstem Wort in Gem.Text und Rest in Gem.Titel

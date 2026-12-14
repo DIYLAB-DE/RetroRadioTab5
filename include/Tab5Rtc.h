@@ -27,6 +27,8 @@ public:
     bool loadRadio(RadioPreferences &value, uint8_t quietVolume);
     /** @brief Schreibt nur veränderte RAM-Daten mit ungültigem Sender als Unterbrechungsmarker. @param value Gemeinsamer Radiozustand. @return Daten unverändert oder Rücklesung bestätigt. */
     bool saveRadio(const RadioPreferences &value);
+    /** @brief Macht die Radiowerte im RAM mit dem Unterbrechungsmarker ungültig, der nächste Start nimmt dann die NVS-Werte mit leisem Startpegel. Das nächste saveRadio schreibt alle vier Bytes neu. Für das Zurücksetzen aller Einstellungen. @return Marker bestätigt oder keine RTC erreichbar. */
+    bool resetRadio();
 
     /** @brief Kopiert den zuletzt im Dienst ermittelten Befund ohne I2C. @return Letzte Befunde und bestätigte Schreibzähler. */
     Status status() const

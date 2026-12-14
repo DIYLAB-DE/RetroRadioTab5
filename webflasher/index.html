@@ -230,6 +230,14 @@
       font-weight: bold;
     }
 
+    code {
+      display: block;
+      margin-top: 4px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+
     #protokoll {
       margin: 12px 0 0;
       max-height: 260px;
@@ -304,7 +312,7 @@
 
       <div id="ansichtBeschaeftigt" hidden>
         <p id="status"></p>
-        <progress id="balken" max="1"></progress>
+        <progress id="balken" max="1" aria-labelledby="status"></progress>
         <p id="warnung" data-i18n="status.warnung" hidden></p>
       </div>
 
@@ -361,6 +369,7 @@
       <h2 data-i18n="hilfe.titel"></h2>
       <ul>
         <li data-i18n="hilfe.anschluss"></li>
+        <li><span data-i18n="hilfe.flatpak"></span> <code>flatpak run --filesystem=/run/udev:ro com.google.Chrome</code></li>
         <li data-i18n="hilfe.boot"></li>
         <li data-i18n="hilfe.dunkel"></li>
         <li data-i18n="hilfe.sicherung"></li>

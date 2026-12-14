@@ -259,10 +259,11 @@ public:
     /**
      * @brief Übernimmt den Stand des Bluetooth-Senders. Nur bei geändertem Änderungszähler aufrufen. Bewertet laufende Suche und Verbindung der Bluetooth-Seite, zeichnet die UKW-Seite bei geändertem Modulatorstand neu, ändert keine gespeicherte Konfiguration.
      * @param present Pico angeschlossen, UART offen und HALLO beantwortet
+     * @param stand Firmwarestand des Pico aus der HALLO-Antwort, etwa „5.9+1a2b3c4“, leer ohne Pico. Die Seite zeigt ihn ohne den Git-Commit ab „+“
      * @param link Zustand, Gerät, Treffer, UKW-Modulator und letzter Fehler laut Pico
      * @param version Änderungszähler von BtSender, eine Fehlerkennung zählt erst ab der zweiten Änderung nach einem Auftrag
      */
-    void setBluetooth(bool present, const BtProtocol::LinkView &link, uint32_t version);
+    void setBluetooth(bool present, const char *stand, const BtProtocol::LinkView &link, uint32_t version);
     /** @brief Liefert zuerst Stumm, danach FIFO-Aufträge. @param request Empfangspuffer. Nach Verarbeitung sensible Felder löschen. @return true bei kopiertem Auftrag. */
     bool takeRequest(Request &request);
     /** @brief Führt ein passendes Scanergebnis zurück. @param id Scan-ID. @param outcome Ergebnisstatus. @param networks Ergebnisarray. @param count Anzahl <=24. @param more Weitere verworfene Treffer. @param error Zentraler Fehler. @return true bei übernommener passender Meldung. */
@@ -392,6 +393,7 @@ private:
     UiButton m_btnScan, m_btnPassword, m_btnTest, m_btnDelete; ///< Aktionstasten der WLAN-Seite
     UiButton m_btnBtSearch, m_btnBtTone, m_btnBtForget; ///< Aktionstasten der Bluetooth-Seite
     bool m_btPresent = false;                       ///< Pico angeschlossen laut setBluetooth()
+    char m_btStand[BtProtocol::StandCapacity] = {}; ///< Firmwarestand des Pico laut setBluetooth() ohne Git-Commit, leer ohne
     BtProtocol::LinkView m_btLink;                  ///< Letzter Stand des Pico laut setBluetooth()
     uint32_t m_btVersion = 0, m_btRequestVersion = 0; ///< Änderungszähler des Senders, sein Wert beim letzten Such- oder Verbindungsauftrag
     uint32_t m_btSearchId = 0, m_btSearchSince = 0; ///< Kennung der laufenden Suche, 0 ohne. Deren Beginn in ms

@@ -4,6 +4,37 @@
 
 Hier steht, was sich von Version zu Version ändert, die neueste Version steht oben. Jede Version erscheint als [Release auf GitHub](https://github.com/DIYLAB-DE/RetroRadioTab5/releases) mit eigener Nummer. Die Nummer zeigt das Tab5 unter Einstellungen -> Info & Neustart und die Weboberfläche im Abschnitt System. Sie ändert sich nur mit einem neuen Release, auch wenn Du die Firmware selbst baust.
 
+## v26.12.14 vom 14.12.2026
+
+Das fünfte reguläre Release, [v26.12.14 auf GitHub](https://github.com/DIYLAB-DE/RetroRadioTab5/releases/tag/v26.12.14). Der Bluetooth-Sender (Pico) braucht kein Update, seine Firmware bleibt bei 5.9.
+
+### Neu
+
+- Neu: Sendernamen und Titel in kyrillischer Schrift, etwa von russischen und ukrainischen Sendern, erscheinen lesbar statt als Kästchen. Das gilt im Radio für Infozeile, Senderskala und Favoriten, im SD-Player für Dateiauswahl, Titelliste, Kassettenetikett, Coverfeld, das Feld unter dem Cover und die Infozeile. Enthalten ist das kyrillische Grundalphabet, wie es etwa Russisch, Ukrainisch, Weißrussisch, Bulgarisch und Serbisch verwenden.
+- Neu: Die Seite **Einstellungen -> Bluetooth** zeigt rechts oben den Firmwarestand des angeschlossenen Bluetooth-Senders, etwa **Bluetooth-Sender v5.9**. So ist nach einem Update auf einen Blick zu sehen, ob der Pico schon neu geflasht ist. Ohne Sender bleibt die Stelle leer ([Bluetooth-Sender](Bluetooth-Sender.md)).
+- Neu: Mit eingeschalteten seriellen Logs (**Einstellungen -> Allgemein -> Serielle Logs**) steht im Log, wenn ein Sender zu langsam liefert (`Radio Stream: slow stream`) oder die Verbindung abreißt und das Radio neu verbindet (`Radio Stream: Stream lost`). Das hilft bei der Fehlersuche, wenn ein Sender hängt. Alle anderen Meldungen der Audiobibliothek bleiben wie bisher ohne Ausgabe.
+- Neu: Zeigt Chrome aus Flatpak unter Linux keinen Anschluss, nennt der Web-Flasher unter „Wenn etwas nicht klappt“ den Startbefehl mit dem fehlenden Leserecht. Die Erstinstallation beschreibt das in einem eigenen Abschnitt ([Chrome aus Flatpak zeigt keinen Anschluss](RetroRadioTab5-Ersteinrichtung.md#chrome-aus-flatpak-zeigt-keinen-anschluss)), die [Fehlerhilfe](Fehlerhilfe.md) verweist darauf.
+
+### Geändert
+
+- Geändert: Die mitgelieferte Senderliste ist aktualisiert. JazzRadio 106.8 und Flux 90s sind wieder erreichbar, auf dem Platz Flux BoomFM spielt jetzt BoomFM Classics. Flux 2000er und Indie Disco ersetzen Rasta Radio und Berlin Bohème, die es beim Sender nicht mehr gibt. Flux 2000er steht direkt hinter Flux 90s, die Kanäle von Flux Klubradio bis Yoga Sounds rücken um einen Platz nach hinten. Hast Du die Senderliste schon einmal geändert oder zurückgesetzt, bleibt sie beim Update unverändert. Die neue bekommst Du dann mit **Reset** bei der Senderliste in der Weboberfläche. Das überschreibt Deine eigene Liste, sichere sie vorher mit **Sichern**. Einzelne Adressen kannst Du dort auch über **Bearbeiten** von Hand eintragen. Sonst gilt die neue Liste sofort nach dem Update.
+- Geändert: **zurücksetzen** unter **Einstellungen -> Info & Neustart** und **Werkseinstellungen** in der Weboberfläche löschen jetzt auch die gemerkten Radiowerte, also Lautstärke, Klangregler, Balance, Senderwahl und Visualisierung. Nach dem Neustart spielt das Radio leise mit Lautstärke 10 auf dem ersten Favoriten. Ebenso gelöscht werden die eigenen Farben des Themas Individuell und das FTP-Passwort, beim nächsten Einschalten von FTP entsteht ein neues. Die Senderliste und die gelernten Akkuwerte bleiben erhalten.
+- Geändert: Das Formatkästchen **WAV** in der Wiedergabe des SD-Players und in der Codec-Anzeige des Radios ist jetzt korallenrot, ein helles Rot, statt orange. Das Orange war auf dem Display kaum von Gelb zu unterscheiden. Im Thema Individuell ist es rot, im Thema E-Paper bleibt es grau.
+- Geändert: In der Dateiauswahl des SD-Players steht die Endung von WAV-Dateien in der Spalte **Typ** in derselben Farbe. MP3 und FLAC behalten ihre Farben, die übrigen Formate stehen weiter in der normalen Schriftfarbe. Groß- und Kleinschreibung der Endung spielen keine Rolle.
+- Geändert: RetroRadioTab5 verwendet die Audio-Bibliothek [audio-lite](https://github.com/DIYLAB-DE/audio-lite) in Version 0.5.0 statt 0.4.1. PlatformIO lädt die neue Version beim nächsten Build von selbst.
+- Geändert: Die Anleitung zum Bluetooth-Sender nennt jetzt, dass ein eigener DAC am Mastertakt auch den Bittakt von Kontakt 2 braucht. Das Tab5 sendet 32-Bit-Worte, ein DAC, der sich den Bittakt selbst aus dem Mastertakt bildet, klingt damit verzerrt. Der Mastertakt ist an einer Erweiterungsplatine mit einem CS4344 geprüft ([Verdrahtung](Bluetooth-Sender.md#verdrahtung)).
+- Geändert: Vorleseprogramme sagen beim Fortschrittsbalken des Web-Flashers den Statustext an.
+
+### Behoben
+
+- Behoben: Der SD-Player spielt jetzt auch WAV-Dateien, die gängige Programme mit 24 Bit oder hoher Abtastrate schreiben, etwa mit 96 kHz und 24 Bit. Bisher spielten viele dieser Dateien nicht.
+- Behoben: Im Goniometer liegen das gestrichelte Achsenkreuz, die Beschriftungen **M** und **0** und die Nullmarke unter der Anzeige jetzt genau in der Mitte, auf der Linie, die ein Monosignal zeichnet. Bisher lagen sie etwas links daneben.
+- Behoben: Im SD-Player stehen die beiden Zeilen im Feld unter dem Cover (Album und Titelnummer, ohne Wiedergabe der freie Platz auf der Karte) jetzt mittig, bisher saßen sie zu tief. Die Schrift in den Kästchen für Format und Bitrate und in der Formatanzeige links in der Infozeile des Radios saß etwas zu hoch und steht jetzt ebenfalls mittig.
+- Behoben: Hat ein Titel im SD-Player kein Cover, stehen oben links im Coverfeld die Anfangsbuchstaben seines Namens. Bei kyrillischen Namen stand dort ein rotes „?“, „Dvořák - Largo“ ergab „DKL“ und „Ärger im Paradies“ „RIP“. Jetzt entfallen die Anfangsbuchstaben bei Namen mit kyrillischen oder anderen nicht darstellbaren Anfangsbuchstaben, das Feld zeigt dann Note und Titel. Ä, Ö und Ü zählen als A, O und U, „Ärger im Paradies“ ergibt „AIP“, „Dvořák - Largo“ „DL“.
+- Behoben: Nach **Neu starten**, **Speichern & neu starten** und dem Speichern eines Themas lädt die Weboberfläche erst neu, wenn das Tab5 wieder erreichbar ist, meist nach 10 bis 20 s. Bisher lud sie fest nach 3 s und zeigte oft eine Fehlerseite, weil das Tab5 noch startete. Das klappt auch mit eingeschalteter PIN-Sperre. Ist das Tab5 nach gut einer Minute noch nicht da, etwa nach einem geänderten Netzwerknamen, lädt die Seite trotzdem neu.
+- Behoben: Der runde Button „nach oben“ unten rechts in der Weboberfläche verdeckt am Seitenende nicht mehr den Link in der Fußzeile.
+- Behoben: Der Web-Flasher sperrt jetzt auch Android-Tablets, die sich als „nicht mobil“ melden. Wie auf Smartphones ist der Ablauf dort nicht geprüft, **Verbinden** bleibt gesperrt.
+
 ## v26.12.8 vom 08.12.2026
 
 Das vierte reguläre Release, [v26.12.8 auf GitHub](https://github.com/DIYLAB-DE/RetroRadioTab5/releases/tag/v26.12.8). **Wer den Bluetooth-Sender nutzt, flasht den Pico mit der Firmware 5.9** ([Pico flashen](Bluetooth-Sender.md#pico-flashen)). Die Korrekturen am Bluetooth-Sender und am Radiotext stecken in seiner Firmware, Web-Flasher und Upload des Tab5 übertragen sie nicht.

@@ -86,7 +86,7 @@ Der SD-Player verbindet eine animierte Kassette, Coveranzeige, Titelinformatione
 | --- | --- | --- |
 | [![SD-Player mit Cover](bilder/bedienung/sdplayer-cover-wiedergabe-klein.png)](bilder/bedienung/sdplayer-cover-wiedergabe.png) | [![SD-Player pausiert](bilder/bedienung/sdplayer-pause-klein.png)](bilder/bedienung/sdplayer-pause.png) | [![Leere Titelliste](bilder/bedienung/sdplayer-uebersicht-klein.png)](bilder/bedienung/sdplayer-uebersicht.png) |
 
-Der SD-Player spielt Dateien mit den Endungen **MP3, AAC, M4A, FLAC, OGG und WAV**, WAV auch mit 96 kHz. Die Karte steckt im microSD-Kartenleser des Tab5 und wird beim Start eingebunden. Sie muss mit FAT32 formatiert sein, exFAT kann die Firmware nicht lesen. Karten ab 64 GB sind ab Werk meist mit exFAT formatiert und müssen vorher am Rechner auf FAT32 umformatiert werden. RetroRadioTab5 selbst formatiert eine Karte nie, auch nicht bei einem Lesefehler.
+Der SD-Player spielt Dateien mit den Endungen **MP3, AAC, M4A, FLAC, OGG und WAV**, WAV auch mit 24 Bit und 96 kHz. Die Karte steckt im microSD-Kartenleser des Tab5 und wird beim Start eingebunden. Sie muss mit FAT32 formatiert sein, exFAT kann die Firmware nicht lesen. Karten ab 64 GB sind ab Werk meist mit exFAT formatiert und müssen vorher am Rechner auf FAT32 umformatiert werden. RetroRadioTab5 selbst formatiert eine Karte nie, auch nicht bei einem Lesefehler.
 
 ### Musik auswählen
 

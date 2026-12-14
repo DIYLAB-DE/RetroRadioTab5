@@ -4,7 +4,7 @@
 
 Diese Anleitung führt Dich vom fabrikneuen M5Stack Tab5 zum gestarteten RetroRadioTab5. Du bereitest das Projekt unter Windows, Linux oder macOS in Visual Studio Code mit PlatformIO vor und überträgst die Firmware über ein einziges USB-C-Kabel. Beim ersten Mal sichert der Upload zuerst die Werksfirmware des Tab5 auf Deinem Rechner. Danach kannst Du denselben Projektordner zum Lesen und Bearbeiten des Quellcodes und für spätere Aktualisierungen verwenden.
 
-**Stand: 29.11.2026.** Der Ablauf wurde unter Linux praktisch bestätigt: Am 22.10.2026 wurden zwei Tab5 mit Werksfirmware, eines mit ST7123- und eines mit ST7121-Display, erstmals eingerichtet und danach mehrfach aktualisiert. Unter Windows 11 lief die Erstinstallation am 13.11.2026 in PowerShell an einem Tab5 mit Werksfirmware durch. Die Schritte für macOS stützen sich auf die offiziellen Software- und Treiberunterlagen, ein eigener Durchlauf steht dort noch aus. Der optionale Bluetooth-Sender wurde ebenfalls nur unter Linux geflasht. Der Web-Flasher wurde unter Linux in Chrome und in Firefox 161 an einem Tab5 mit ST7121-Display als Update geprüft, eine Erstinstallation ab Werksfirmware lief mit ihm noch nicht. Rückmeldungen dazu helfen.
+**Stand: 11.12.2026.** Der Ablauf wurde unter Linux praktisch bestätigt: Am 22.10.2026 wurden zwei Tab5 mit Werksfirmware, eines mit ST7123- und eines mit ST7121-Display, erstmals eingerichtet und danach mehrfach aktualisiert. Unter Windows 11 lief die Erstinstallation am 13.11.2026 in PowerShell an einem Tab5 mit Werksfirmware durch. Die Schritte für macOS stützen sich auf die offiziellen Software- und Treiberunterlagen, ein eigener Durchlauf steht dort noch aus. Der optionale Bluetooth-Sender wurde ebenfalls nur unter Linux geflasht. Der Web-Flasher wurde unter Linux in Chrome und in Firefox 161 an einem Tab5 mit ST7121-Display als Update geprüft, eine Erstinstallation ab Werksfirmware lief mit ihm noch nicht. Rückmeldungen dazu helfen.
 
 > Beginne mit dem Tab5 allein, ohne Bluetooth-Sender am M5-Bus. Die ab Werk installierte Demo wird durch RetroRadioTab5 ersetzt, eine Zwischen-Firmware ist nicht erforderlich. Die Sicherung der Werksfirmware entsteht dabei automatisch.
 
@@ -20,7 +20,7 @@ Wer nur die fertige Firmware aufspielen möchte, braucht weder Visual Studio Cod
 6. Bei einer **Erstinstallation** liest **Werksfirmware sichern** zuerst den ganzen Flash von 16 MB, das dauert einige Minuten. **Sicherung speichern** legt ihn als Datei auf Deinem Rechner ab, erst danach überträgt **Installieren** die Firmware. Bewahre die Datei gut auf, sie ist Dein Rückweg zur Werksfirmware.
 7. Danach startet das Tab5 neu. Nach einer Erstinstallation erscheint der Sperrbildschirm, die Start-PIN ist **`0000`**.
 
-Die Seite arbeitet wie der [geschützte Upload](#6-der-geschützte-upload): Sie liest vor dem Schreiben Chiprevision und Partitionstabelle des Tab5, schreibt beim Update nur Firmware und Partitionstabelle, bei der Erstinstallation zusätzlich den Bootloader, und vergleicht alles nach dem Schreiben. Die Firmware des WLAN-Chips wird nicht verändert. Den Bluetooth-Sender überträgt der Web-Flasher nicht, für ihn gilt [Pico flashen](Bluetooth-Sender.md#pico-flashen). Erscheint in der Auswahl kein Anschluss, hilft [Kein passender serieller Anschluss erscheint](#kein-passender-serieller-anschluss-erscheint). Weiter geht es mit [Erster Start und Grundeinstellungen](#9-erster-start-und-grundeinstellungen).
+Die Seite arbeitet wie der [geschützte Upload](#6-der-geschützte-upload): Sie liest vor dem Schreiben Chiprevision und Partitionstabelle des Tab5, schreibt beim Update nur Firmware und Partitionstabelle, bei der Erstinstallation zusätzlich den Bootloader, und vergleicht alles nach dem Schreiben. Die Firmware des WLAN-Chips wird nicht verändert. Den Bluetooth-Sender überträgt der Web-Flasher nicht, für ihn gilt [Pico flashen](Bluetooth-Sender.md#pico-flashen). Erscheint in der Auswahl kein Anschluss, hilft [Kein passender serieller Anschluss erscheint](#kein-passender-serieller-anschluss-erscheint). Chrome aus Flatpak unter Linux braucht ein zusätzliches Leserecht, siehe [Chrome aus Flatpak zeigt keinen Anschluss](#chrome-aus-flatpak-zeigt-keinen-anschluss). Weiter geht es mit [Erster Start und Grundeinstellungen](#9-erster-start-und-grundeinstellungen).
 
 Die Abschnitte 1 bis 8 brauchst Du nur, wenn Du die Firmware selbst bauen, den Quellcode ändern oder den Bluetooth-Sender flashen möchtest.
 
@@ -231,6 +231,16 @@ Prüfe Datenkabel und Buchse. Verbinde das Tab5 möglichst direkt mit dem Rechne
 ### Unter Linux wird der Zugriff verweigert
 
 Bei `Permission denied` richte die [PlatformIO-Geräteberechtigungen unter Linux](https://docs.platformio.org/en/latest/core/installation/udev-rules.html) für Deine Distribution ein. Die offizielle Anleitung beschreibt udev-Regeln und alternativ die passende Gruppenmitgliedschaft. Nach geänderten Regeln das Tab5 abziehen und neu verbinden. Nach einer Änderung der Gruppenmitgliedschaft zusätzlich ab- und wieder anmelden. Starte VS Code oder PlatformIO nicht ersatzweise mit `sudo`.
+
+### Chrome aus Flatpak zeigt keinen Anschluss
+
+Das betrifft den Web-Flasher unter Linux. Ist Chrome als Flatpak installiert, darf es die USB-Kennung des Tab5 nicht lesen. Die Auswahl meldet dann „Es wurden keine kompatiblen Geräte gefunden“, obwohl das Tab5 richtig angeschlossen und eingeschaltet ist. Beende Chrome über sein Menü vollständig, ein geschlossenes Fenster allein reicht nicht. Starte es danach im Terminal mit dem fehlenden Leserecht und öffne den Web-Flasher erneut:
+
+```text
+flatpak run --filesystem=/run/udev:ro com.google.Chrome
+```
+
+Das Leserecht gilt nur, bis Du Chrome beendest. Für das nächste Update startest Du Chrome wieder so.
 
 ### Der Upload bricht mit einer Meldung ab
 

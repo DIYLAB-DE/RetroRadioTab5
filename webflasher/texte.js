@@ -60,7 +60,7 @@ export const TEXTE = {
     "fertig.betrieb": "Bleibt der Bildschirm dunkel, das Tab5 einmal aus- und wieder einschalten.",
 
     "fehler.titel": "Das hat nicht geklappt",
-    "fehler.keinAnschluss": "Kein Anschluss gewählt. Erscheint in der Auswahl kein Anschluss, ist das Tab5 aus, das Kabel steckt nicht in seiner USB-C-Buchse oder es ist ein reines Ladekabel. Unter Linux kann die Berechtigung für serielle Anschlüsse fehlen.",
+    "fehler.keinAnschluss": "Kein Anschluss gewählt. Erscheint in der Auswahl kein Anschluss, ist das Tab5 aus, das Kabel steckt nicht in seiner USB-C-Buchse oder es ist ein reines Ladekabel. Unter Linux kann die Berechtigung für serielle Anschlüsse fehlen. Für Chrome aus Flatpak unter Linux steht die Abhilfe unten.",
     "fehler.falscherAnschluss": "Der gewählte Anschluss gehört nicht zu einem Tab5. Er wurde nicht geöffnet, an dem Gerät daran wurde nichts verändert. Bitte den Anschluss „USB JTAG/serial debug unit“ wählen.",
     "fehler.verbindung": "Das Gerät antwortet nicht. Andere Programme schließen, die den Anschluss belegen. Hilft das nicht, die Ein-/Aus-Taste gedrückt halten, bis die grüne LED blinkt, loslassen und erneut verbinden.",
     "fehler.falscherChip": "Gefunden wurde ein {chip}, kein ESP32-P4. Nichts geschrieben, das Gerät startet unverändert neu.",
@@ -77,6 +77,7 @@ export const TEXTE = {
 
     "hilfe.titel": "Wenn etwas nicht klappt",
     "hilfe.anschluss": "Kein Anschluss in der Auswahl: Datenkabel statt Ladekabel verwenden, die USB-C-Buchse des Tab5 nehmen und das Tab5 einschalten. Unter Linux kann die Berechtigung für serielle Anschlüsse fehlen.",
+    "hilfe.flatpak": "Kein Anschluss mit Chrome aus Flatpak unter Linux: Diesem Chrome fehlt ein Leserecht. Chrome über das Menü ganz beenden und im Terminal so starten:",
     "hilfe.boot": "Das Gerät antwortet nicht: Die Ein-/Aus-Taste gedrückt halten, bis die grüne LED blinkt, loslassen, dann erneut verbinden.",
     "hilfe.dunkel": "Der Bildschirm bleibt nach einem Abbruch dunkel: Das Tab5 einmal aus- und wieder einschalten.",
     "hilfe.sicherung": "Zurück zur Werksfirmware: Die bei der Erstinstallation gespeicherte Sicherung lässt sich mit esptool an Adresse 0x0 zurückschreiben. Diese Seite schreibt keine Sicherung zurück.",
@@ -148,7 +149,7 @@ export const TEXTE = {
     "fertig.betrieb": "If the screen stays dark, switch the Tab5 off and on again.",
 
     "fehler.titel": "That did not work",
-    "fehler.keinAnschluss": "No port selected. If the list shows no port, the Tab5 is off, the cable is not in its USB-C socket or it is a charging-only cable. On Linux the permission for serial ports may be missing.",
+    "fehler.keinAnschluss": "No port selected. If the list shows no port, the Tab5 is off, the cable is not in its USB-C socket or it is a charging-only cable. On Linux the permission for serial ports may be missing. For Chrome from Flatpak on Linux, see the remedy below.",
     "fehler.falscherAnschluss": "The selected port does not belong to a Tab5. It was not opened, nothing was changed on the device behind it. Please choose the port “USB JTAG/serial debug unit”.",
     "fehler.verbindung": "The device does not answer. Close other programs that use the port. If that does not help, hold the power button until the green LED flashes, release it and connect again.",
     "fehler.falscherChip": "Found a {chip}, not an ESP32-P4. Nothing was written, the device restarts unchanged.",
@@ -165,6 +166,7 @@ export const TEXTE = {
 
     "hilfe.titel": "If something goes wrong",
     "hilfe.anschluss": "No port in the list: use a data cable instead of a charging cable, use the USB-C socket of the Tab5 and switch the Tab5 on. On Linux the permission for serial ports may be missing.",
+    "hilfe.flatpak": "No port with Chrome from Flatpak on Linux: this Chrome lacks a read permission. Quit Chrome completely from its menu and start it in a terminal like this:",
     "hilfe.boot": "The device does not answer: hold the power button until the green LED flashes, release it, then connect again.",
     "hilfe.dunkel": "The screen stays dark after an abort: switch the Tab5 off and on again.",
     "hilfe.sicherung": "Back to the factory firmware: the backup saved during the first installation can be written back with esptool at address 0x0. This page does not write backups back.",

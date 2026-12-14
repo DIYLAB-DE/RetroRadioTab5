@@ -25,7 +25,7 @@ Ohne Pico läuft RetroRadioTab5 ganz normal, die beiden Einstellungsseiten zeige
 | Bluetooth-Lautsprecher statt Kopfhörer | Am Gerät mit einem Bluetooth-Lautsprecher geprüft, Radio und SD-Player |
 | Optischer Ausgang | Der Pico sendet am Ausgang, an einem Empfänger ist der Ton noch nicht geprüft |
 | UKW-Modulator | Am Gerät geprüft mit QN8007 (Ton, RDS mit Sendername und Uhrzeit) und mit QN8007L (Ton, ohne RDS). QN8006 und QN8006L sind nach Datenblatt eingebaut und noch an keinem Chip geprüft. Die Reichweite ist nicht gemessen |
-| Mastertakt an Kontakt 9 für einen eigenen DAC | Der Takt liegt mit gleichmäßiger Periode am Kontakt an, an einem DAC ist er noch nicht geprüft |
+| Mastertakt an Kontakt 9 für einen eigenen DAC | An einer Erweiterungsplatine mit einem CS4344 geprüft: Der Takt kommt sauber und mit der richtigen Frequenz an, der DAC spielt, wenn er auch den Bittakt von Kontakt 2 bekommt. Ein Wechsel der Abtastrate und Raten unter 32 kHz sind an einem DAC noch nicht geprüft |
 | AM-Sender für Mittelwelle | An einer Erweiterungsplatine mit AD9838 an einem Radio geprüft: Die Frequenzeinstellung wirkt und bleibt über einen Neustart erhalten. Den Ton bekam die Platine dabei vom Kopfhörerausgang, über einen DAC am M5-Bus ist er noch nicht geprüft |
 | Pico flashen | Unter Linux geprüft, Windows und macOS nicht |
 
@@ -61,7 +61,7 @@ Der Plan steht auch als [PDF im Format A4 quer zum Herunterladen](hardware/plän
 
 Der **TOSLINK-Sender** bekommt seine Daten von G26 des Pico und seine Versorgung von 3V3 und GND des Pico. Die **UKW-Baugruppe** hört an ihrem Eingang J2 die drei I2S-Leitungen parallel zum Pico mit (BCK an G18, WCK an G19, DAT an G21). Ihre Steuerleitungen kommen an die Lötpunkte auf der Unterseite des Pico: SDA an G32, SCL an G33, VCC an 5V und GND an GND.
 
-**Mastertakt für einen eigenen DAC:** An Kontakt 9 (G19) gibt das Tab5 zusätzlich den Mastertakt des Tonstroms aus, mit dem 256-Fachen der Abtastrate, also 11,2896 MHz bei 44,1 kHz und 12,288 MHz bei 48 kHz, mit 3,3-V-Pegel. Damit lässt sich auf einer eigenen Erweiterungsplatine ein DAC anschließen, der einen Mastertakt braucht. Der Takt hängt fest am Bittakt und an der Wortauswahl, folgt der Abtastrate der Quelle und liegt wie die drei I2S-Leitungen nur an, solange das Tab5 den Pico erkannt hat. Für den Aufbau nach dem Plan oben bleibt Kontakt 9 frei.
+**Mastertakt für einen eigenen DAC:** An Kontakt 9 (G19) gibt das Tab5 zusätzlich den Mastertakt des Tonstroms aus, mit dem 256-Fachen der Abtastrate, also 11,2896 MHz bei 44,1 kHz und 12,288 MHz bei 48 kHz, mit 3,3-V-Pegel. Damit lässt sich auf einer eigenen Erweiterungsplatine ein DAC anschließen, der einen Mastertakt braucht. Der Takt hängt fest am Bittakt und an der Wortauswahl, folgt der Abtastrate der Quelle und liegt wie die drei I2S-Leitungen nur an, solange das Tab5 den Pico erkannt hat. Der DAC braucht neben dem Mastertakt auch den Bittakt von Kontakt 2: Das Tab5 sendet 32-Bit-Worte, also 64 Bittakte je Abtastwert (2,8224 MHz bei 44,1 kHz, 3,072 MHz bei 48 kHz). Ein DAC, der sich den Bittakt selbst aus dem Mastertakt bildet, erwartet dabei oft 16-Bit-Worte und klingt dann verzerrt, so der CS4344 ohne angeschlossenen Bittakt. Bei ihm gehört der Bittakt deshalb an den Anschluss SCLK. Für den Aufbau nach dem Plan oben bleibt Kontakt 9 frei.
 
 > **Diese Kontakte bleiben frei:** Kontakt 12 (3V3, die Hauptversorgung des Tab5), Kontakt 6 (Reset) sowie 25, 27, 29 (HVIN) und 30 (BAT). Steckt ein Akku im Tab5, können HVIN und BAT auch im ausgeschalteten Zustand Spannung führen. Berühre sie nie, auch nicht mit einer Messspitze.
 
@@ -103,7 +103,7 @@ Wer die Startmeldungen sehen möchte, liest sie bei gestecktem Adapter mit `pio 
 
 ## Koppeln
 
-Die Seite **Einstellungen -> Bluetooth** zeigt oben das gespeicherte Gerät mit seinem Zustand und einem Schalter, darunter die Tasten **suchen**, **test** und **vergessen**. Das Feld **Sender** zeigt, ob der Pico **bereit** oder **nicht angeschlossen** ist. Der Pico wird wenige Sekunden nach dem Start des Tab5 erkannt.
+Die Seite **Einstellungen -> Bluetooth** zeigt oben das gespeicherte Gerät mit seinem Zustand und einem Schalter, darunter die Tasten **suchen**, **test** und **vergessen**. Das Feld **Sender** zeigt, ob der Pico **bereit** oder **nicht angeschlossen** ist. Der Pico wird wenige Sekunden nach dem Start des Tab5 erkannt. Rechts oben in der Titelbox steht dann sein Firmwarestand, etwa **Bluetooth-Sender v5.9**, daran siehst Du nach einem Update, ob der Pico schon neu geflasht ist.
 
 [![Einstellungsseite Bluetooth](bilder/bedienung/einstellungen-bluetooth-klein.png)](bilder/bedienung/einstellungen-bluetooth.png)
 

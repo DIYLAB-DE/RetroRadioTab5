@@ -665,7 +665,7 @@ void FileExplorer::draw()
             }
         }
     }
-    const uint16_t auswahl = farbe(Rolle::GemAuswahl), textHell = farbe(Rolle::GemTextHell), ordner = farbe(Rolle::DlgExplorerOrdner), mp3 = farbe(Rolle::DlgExplorerMp3), flac = farbe(Rolle::DlgExplorerFlac);
+    const uint16_t auswahl = farbe(Rolle::GemAuswahl), textHell = farbe(Rolle::GemTextHell), ordner = farbe(Rolle::DlgExplorerOrdner), mp3 = farbe(Rolle::DlgExplorerMp3), flac = farbe(Rolle::DlgExplorerFlac), wav = farbe(Rolle::DlgExplorerWav);
     if (m_busy || !total)
     {
         m_view.setTextDatum(MC_DATUM);
@@ -725,6 +725,8 @@ void FileExplorer::draw()
                     m_view.setTextColor(mp3, bg);
                 else if (!strcasecmp(ext, ".flac"))
                     m_view.setTextColor(flac, bg);
+                else if (!strcasecmp(ext, ".wav"))
+                    m_view.setTextColor(wav, bg);
             }
             m_view.drawString(directory ? "<DIR>" : ext ? ext + 1
                                                         : "",

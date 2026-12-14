@@ -222,3 +222,12 @@ bool Tab5Rtc::saveRadio(const RadioPreferences &value)
     ++m_status.ramWrites;
     return true;
 }
+
+bool Tab5Rtc::resetRadio()
+{
+    if (!m_status.available)
+        return true;
+    m_haveRadio = false;
+    uint8_t confirmed = 0;
+    return writeRtc(Ram, &InvalidStation, 1) && readRtc(Ram, &confirmed, 1) && confirmed == InvalidStation;
+}

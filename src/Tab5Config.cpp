@@ -659,13 +659,32 @@ bool Tab5Config::saveFtpPassword(const char *password)
     return ok;
 }
 
+namespace
+{
+    /** @brief Löscht einen Schlüssel des Namensraums rr_tab5 mit Commit. Ein fehlender Schlüssel gilt als Erfolg. @return false bei NVS-Fehler. */
+    bool eraseKey(const char *key)
+    {
+        nvs_handle_t nvs;
+        if (nvs_open("rr_tab5", NVS_READWRITE, &nvs) != ESP_OK)
+            return false;
+        const esp_err_t result = nvs_erase_key(nvs, key);
+        const bool ok = (result == ESP_OK || result == ESP_ERR_NVS_NOT_FOUND) && nvs_commit(nvs) == ESP_OK;
+        nvs_close(nvs);
+        return ok;
+    }
+}
+
 bool Tab5Config::resetModern()
 {
-    nvs_handle_t nvs;
-    if (nvs_open("rr_tab5", NVS_READWRITE, &nvs) != ESP_OK)
-        return false;
-    const esp_err_t result = nvs_erase_key(nvs, "modern_v1");
-    const bool ok = (result == ESP_OK || result == ESP_ERR_NVS_NOT_FOUND) && nvs_commit(nvs) == ESP_OK;
-    nvs_close(nvs);
-    return ok;
+    return eraseKey("modern_v1");
+}
+
+bool Tab5Config::resetRadio()
+{
+    return eraseKey("radio_v1");
+}
+
+bool Tab5Config::resetFtpPassword()
+{
+    return eraseKey("ftp_v1");
 }

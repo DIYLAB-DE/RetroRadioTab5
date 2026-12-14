@@ -84,12 +84,13 @@ namespace SdPlayerTab5Layout
     namespace Details
     {
         constexpr int TEXT_X = 12;        ///< Original 8
-        constexpr int LINE1_Y = 9;        ///< Original 6
-        constexpr int LINE2_Y = 39;       ///< Original 26
+        constexpr int LINE1_Y = 3;        ///< Oberkante des Schriftfelds, die Großbuchstaben von ComfortaaBold21 beginnen 7 px tiefer. Beide Zeilen stehen so mittig im Infofeld, 10 px über und 11 px unter den Großbuchstaben, Original 3
+        constexpr int LINE2_Y = 33;       ///< Großbuchstaben auf derselben Mitte wie die Schrift in den Kästchen, Original 23
         constexpr int TEXT_W = 321;       ///< Original 214
         constexpr int TEXT_W_PLAYING = 318; ///< Original 212
         constexpr int BADGE_Y = 35;       ///< Original 23
         constexpr int BADGE_H = 27;       ///< Original 18
+        constexpr int BADGE_TEXT_DY = 1;  ///< Schrift unter der Kästchenmitte, weil MC_DATUM die Unterlänge von ComfortaaBold15 mitzählt. Die Großbuchstaben haben so oben und unten 8 px Luft, Original 0
         constexpr int BADGE_PAD = 12;     ///< Original 8
         constexpr int BADGE_GAP = 3;      ///< Original 2
         constexpr int BADGE_RIGHT = 8;    ///< Abstand zum rechten Rand, Original 5

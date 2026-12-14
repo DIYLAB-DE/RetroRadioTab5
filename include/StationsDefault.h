@@ -40,7 +40,7 @@ static const StationDefault DEFAULT_STATIONS[] = {
 
     // Berliner Privatsender
     {"PURE FM", "pure fm - berlins dance radio", "http://s4.radionetz.de/purefm-bln.mp3", true},
-    {"JAZZRADIO", "JazzRadio 106.8", "http://streaming.radio.co/s774887f7b/listen", false},
+    {"JAZZRADIO", "JazzRadio 106.8", "https://stream.jazzradio.net/s/0b114127-f311-4cd5-a820-72ab7a2543ae/radio.mp3", false},
     {"METROPOL", "Metropol", "http://streams.metropolfm.de/MetropolFM/stream.aac", false},
     {"KLASSIK R.", "Klassik Radio", "http://live.streams.klassikradio.de/klassikradio-deutschland/stream/mp3", false},
     {"SCHLAGER R.", "Schlager Radio Berlin-Brandenburg", "http://addrad.io/4454rnz", false},
@@ -79,9 +79,10 @@ static const StationDefault DEFAULT_STATIONS[] = {
     {"FLUX 60S", "Flux 60s", "http://streams.fluxfm.de/60er/mp3-320/streams.fluxfm.de/", false},
     {"FLUX 70S", "Flux 70s", "http://streams.fluxfm.de/70er/mp3-320/audio/", false},
     {"FLUX 80S", "Flux 80s", "http://streams.fluxfm.de/80er/mp3-320/streams.fluxfm.de/", true},
-    {"FLUX 90S", "Flux 90s", "http://streams.fluxfm.de/90er/mp3-320/audio/", false},
+    {"FLUX 90S", "Flux 90s", "https://fluxmusic.api.radiosphere.io/channels/90s/stream.mp3?quality=10", false},
+    {"FLUX 2000ER", "Flux 2000er", "https://fluxmusic.api.radiosphere.io/channels/2000er/stream.mp3?quality=10", false},
     {"FLUX KLUBR.", "Flux Klubradio", "http://streams.fluxfm.de/klubradio/mp3-320/audio/", false},
-    {"FLUX BOOM", "Flux BoomFM", "http://streams.fluxfm.de/boomfm/mp3-320/audio/", false},
+    {"FLUX BOOM", "Flux BoomFM", "https://fluxmusic.api.radiosphere.io/channels/boom-fm-classics/stream.mp3?quality=10", false},
     {"FLUX METAL", "Flux MetalFM", "http://streams.fluxfm.de/metalfm/mp3-320/radiode/", false},
     {"FLUXLOUNGE", "FluxLounge", "http://streams.fluxfm.de/lounge/mp3-320/audio/", false},
     {"FLUX NEO", "Flux neoFM", "http://streams.fluxfm.de/neofm/mp3-320/radiode/", false},
@@ -91,8 +92,7 @@ static const StationDefault DEFAULT_STATIONS[] = {
     {"MINI FLUX", "MiniFlux", "http://streams.fluxfm.de/kinder1/mp3-320/streams.fluxfm.de/", false},
     {"ELEKTROFLUX", "ElektroFlux", "http://streams.fluxfm.de/elektro/mp3-320/audio/", false},
     {"YOGA SOUNDS", "Yoga Sounds", "http://streams.fluxfm.de/yogasounds/mp3-320/streams.fluxfm.de/", false},
-    {"RASTA RADIO", "Rasta Radio", "http://streams.fluxfm.de/rastaradio/mp3-320/streams.fluxfm.de/", false},
-    {"BLN BOHÈME", "Berlin Bohème", "http://streams.fluxfm.de/berlinboheme/mp3-320/streams.fluxfm.de/", false},
+    {"INDIE DISCO", "Indie Disco", "https://fluxmusic.api.radiosphere.io/channels/indiedisco/stream.mp3?quality=10", false},
     {"CHILLOUT", "Chillout Radio", "http://streams.fluxfm.de/chillout/mp3-320/streams.fluxfm.de/", false},
 
     // Absolut Radio

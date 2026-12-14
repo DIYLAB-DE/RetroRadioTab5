@@ -13,6 +13,8 @@ namespace Tab5Config
     RadioPreferences loadRadio();
     /** @brief Speichert geprüfte Radiowerte atomar in einem eigenen NVS-Schlüssel. */
     bool saveRadio(const RadioPreferences &value);
+    /** @brief Löscht nur den Schlüssel rr_tab5/radio_v1, danach gelten die Vorgaben aus RadioPreferences. Den Sender im RTC-RAM löscht Tab5Rtc::resetRadio. Ein fehlender Schlüssel gilt als Erfolg. @return false bei NVS-Fehler. */
+    bool resetRadio();
     /** @brief Liest die an einer Ladung gemessenen Kennwerte des Akkus aus rr_tab5/akku_v1. @param value Erhält Akkugröße und Innenwiderstand, bleibt ohne gültigen Eintrag unverändert. @return true bei einem CRC-geprüften Eintrag. */
     bool loadBattery(Tab5Battery::Calibration &value);
     /** @brief Schreibt die gemessenen Kennwerte des Akkus nach rr_tab5/akku_v1, einen einzelnen NVS-Eintrag. Blockiert für den Flash-Zugriff, darum nur aus dem Dienst-Task. @return true nach bestätigtem Schreiben. */
@@ -59,5 +61,7 @@ namespace Tab5Config
     bool loadFtpPassword(char (&out)[FtpProtocol::PasswordCapacity]);
     /** @brief Schreibt ein FTP-Passwort nach rr_tab5/ftp_v1, config_v2 und die Geräte-PIN bleiben unberührt. @return false bei ungültigem Passwort (FtpProtocol::validPassword) oder NVS-Fehler. */
     bool saveFtpPassword(const char *password);
+    /** @brief Löscht nur den Schlüssel rr_tab5/ftp_v1. Das nächste Einschalten von FTP erzeugt ein neues Passwort. Ein fehlender Schlüssel gilt als Erfolg. @return false bei NVS-Fehler. */
+    bool resetFtpPassword();
 }
 #endif

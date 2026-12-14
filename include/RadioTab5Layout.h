@@ -69,6 +69,7 @@ namespace RadioTab5Layout
         constexpr int CODEC_W = 65;          ///< Original 43
         constexpr int CODEC_H = STEREO_H;    ///< Original 25
         constexpr int CODEC_BADGE_H = 27;    ///< Höhe der Marke wie im SD-Player, Original 18
+        constexpr int CODEC_TEXT_DY = 1;     ///< Schrift unter der Markenmitte, weil MC_DATUM die Unterlänge mitzählt. Die Großbuchstaben stehen so mittig wie in den Kästchen des SD-Players, Original 0
         constexpr int CODEC_BADGE_PAD = 12;  ///< Zusatzbreite zum Text, Original 8
     }
 

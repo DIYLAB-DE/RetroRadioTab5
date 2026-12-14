@@ -168,7 +168,7 @@ export async function starte({ browserHinweis, verbindeGeraet }) {
     for (const teil of teile) {
       const summe = await geraet.md5(teil.adresse, teil.groesse);
       protokoll(`Vergleich ${teil.name}: MD5 im Flash ${summe}, erwartet ${teil.md5}\n`);
-      if (summe !== teil.md5) throw new FlasherFehler("fehler.vergleich", { name: teil.name }, true);
+      if (summe !== teil.md5) throw new FlasherFehler("fehler.vergleich", { name: teil.name });
     }
   }
 
@@ -185,7 +185,7 @@ export async function starte({ browserHinweis, verbindeGeraet }) {
     await gibFrei(!geschrieben);
     if (geschrieben && !(fehler instanceof FlasherFehler)) {
       protokoll(`${fehler?.stack || fehler}\n`);
-      zeigeFehler(new FlasherFehler("fehler.schreiben", {}, true));
+      zeigeFehler(new FlasherFehler("fehler.schreiben"));
     } else {
       zeigeFehler(fehler);
     }

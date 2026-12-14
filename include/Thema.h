@@ -166,6 +166,7 @@ enum class Rolle : uint8_t
     DlgExplorerOrdner, ///< Ordnereinträge und Ordnersymbol im Verzeichnisdialog
     DlgExplorerMp3, ///< Typangabe .mp3 im Verzeichnisdialog
     DlgExplorerFlac, ///< Typangabe .flac im Verzeichnisdialog
+    DlgExplorerWav, ///< Typangabe .wav im Verzeichnisdialog
     // Visualizer
     VisNadelKlassisch, ///< Zeiger des Analog-VU auf dem klassischen Blatt
     VisNadelGruen, ///< Zeiger des Analog-VU auf dem grünen Blatt
@@ -380,7 +381,7 @@ inline constexpr RollenWert RetroWerte[] = {
     {Rolle::SDBadgeMp3, 0x5370},
     {Rolle::SDBadgeFlac, 0x07E0},
     {Rolle::SDBadgeOgg, 0xF81F},
-    {Rolle::SDBadgeWav, 0xFD20},
+    {Rolle::SDBadgeWav, 0xFB4A},
     {Rolle::SDBadgeAac, 0x7BEF},
     {Rolle::SDBadgeText, 0x0000},
     {Rolle::SDBadgeBitrate, 0x6C64},
@@ -444,6 +445,7 @@ inline constexpr RollenWert RetroWerte[] = {
     {Rolle::DlgExplorerOrdner, 0x8DFA},
     {Rolle::DlgExplorerMp3, 0x3666},
     {Rolle::DlgExplorerFlac, 0xFFE0},
+    {Rolle::DlgExplorerWav, 0xFB4A},
     {Rolle::VisNadelKlassisch, 0xF800},
     {Rolle::VisNadelGruen, 0xFD87},
     {Rolle::VisPegelGruen, 0x6C64},
@@ -593,7 +595,7 @@ inline constexpr ModernGrundfarbe ModernGrundfarben[ModernFarbenAnzahl] = {
     {"Blau", 0x4C8DFF, ModernGruppe::Akzente},        // IP, MP3, aktive Umschalttaste
     {"Violett", 0xA77BFF, ModernGruppe::Akzente},     // Kategorie System, Teiler, Timerbogen
     {"Magenta", 0xFF2D95, ModernGruppe::Akzente},     // Sekundenzeiger, Favoriten, Position, gewählter Titel
-    {"Rot", 0xFF453A, ModernGruppe::Akzente},         // Warnung, Stopp, Nadel, Übersteuerung
+    {"Rot", 0xFF453A, ModernGruppe::Akzente},         // Warnung, Stopp, Nadel, Übersteuerung, WAV
     {"Orange", 0xFF8C2E, ModernGruppe::Akzente},      // Pegel hoch, Löschtaste, Sommerzeit
     {"Gelb", 0xFFD23F, ModernGruppe::Akzente},        // Hinweis, Stern, Bitrate, Zweitzeichen
     {"Gruen", 0x3CF07C, ModernGruppe::Akzente},       // Bestätigung, Wiedergabe, Schalter an, starkes Netz
@@ -823,9 +825,11 @@ constexpr uint32_t modernWert(Rolle rolle, const ModernFarben &farben)
     case Rolle::SperrePulsFehler:
     case Rolle::EinSignalSchwach:
     case Rolle::EinStopSymbol:
+    case Rolle::SDBadgeWav:
     case Rolle::SDPlayWiederholListe:
     case Rolle::DlgSchliessen:
     case Rolle::DlgNetzSchwach:
+    case Rolle::DlgExplorerWav:
     case Rolle::VisNadelKlassisch:
     case Rolle::VisPegelRot:
     case Rolle::VisGonioInfoPeak:
@@ -833,7 +837,6 @@ constexpr uint32_t modernWert(Rolle rolle, const ModernFarben &farben)
     case Rolle::MainStatusDst:
     case Rolle::SperreTasteLoeschen:
     case Rolle::SperrePulsLoeschen:
-    case Rolle::SDBadgeWav:
     case Rolle::VisPegelOrange:
         return grundfarbe(ModernFarbe::Orange);
     case Rolle::GemHinweis:
@@ -1116,6 +1119,7 @@ constexpr uint32_t ePaperWert(Rolle rolle)
     case Rolle::DlgFavoritZahlFlaeche:
     case Rolle::DlgExplorerMp3:
     case Rolle::DlgExplorerFlac:
+    case Rolle::DlgExplorerWav:
     case Rolle::VisPegelOrange:
     case Rolle::VisKorrelationMitte:
     case Rolle::VisSpitzeSilber:

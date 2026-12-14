@@ -1577,7 +1577,7 @@ void SdPlayer::draw()
                                                                                 : !strcmp(type, "WAV")    ? Rolle::SDBadgeWav
                                                                                                           : Rolle::SDBadgeAac);
             maxTrackWidth = detailsW - D::TEXT_X - tw - rw - (rw ? D::BADGE_GAP : 0) - D::BADGE_RIGHT - D::TRACK_GAP;
-            constexpr int badgeMid = D::BADGE_Y + D::BADGE_H / 2;
+            constexpr int badgeMid = D::BADGE_Y + D::BADGE_H / 2 + D::BADGE_TEXT_DY;
             m_details.fillRect(x, D::BADGE_Y, tw, D::BADGE_H, color);
             m_details.drawString(type, x + tw / 2, badgeMid);
             if (rw)

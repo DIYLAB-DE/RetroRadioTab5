@@ -492,7 +492,7 @@ private:
 
     // Event-Handler (werden vom zentralen Callback aufgerufen und reihen den Text als Event ein)
 
-    /** @brief Verarbeitet allgemeine Audio-Informationen. */
+    /** @brief Verarbeitet allgemeine Audio-Informationen: führt den aktiven Codec nach und schreibt „slow stream“ und „Stream lost“ als Warnung ins Log. */
     void handleInfo(const Audio::msg_t &msg);
     /** @brief Verarbeitet ID3-Tag-Daten und reiht erkannte Interpreten, Titel und Alben als Events ein. */
     void handleId3Data(const Audio::msg_t &msg);

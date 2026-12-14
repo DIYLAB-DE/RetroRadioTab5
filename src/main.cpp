@@ -419,6 +419,37 @@ namespace
         s_amSender.set(config.amMode, config.amKhz);
     }
 
+    /** @brief Liefert den ersten Favoriten mit Adresse, 0 ohne Favoriten. Senderwahl eines Geräts ohne gesicherten Sender. */
+    int firstPresetStation()
+    {
+        for (int i = 0; i < s_stations.getStationCount(); ++i)
+        {
+            Station station;
+            if (s_stations.getStation(i, station) && station.preset && station.url[0])
+                return i;
+        }
+        return 0;
+    }
+
+    /** @brief Setzt den Radiozustand der Bedienung auf den Stand eines Geräts ohne gesicherte Radiowerte: Vorgaben für Balance, Klang, Modus und Stile, leiser Startpegel, nicht stumm, erster Favorit. rememberRadioState() gibt ihn im selben Schleifendurchlauf an den Dienst, der ihn vor dem Neustart ins RTC-RAM schreibt. Mit Bluetooth-Kopfhörer gilt der Pegel dem Lautsprecher, die Kopfhörerlautstärke bleibt. Nur nach dem Zurücksetzen aller Einstellungen, dem ein Neustart folgt. Die Stummschaltung wird deshalb nur im Zustand aufgehoben, der Ton bleibt bis zum Neustart, wie er ist. */
+    void resetRadioState()
+    {
+        const RadioPreferences defaults;
+        const uint8_t quiet = std::min(defaults.volume, AudioManager::DefaultVolume);
+        if (s_btOutput)
+            s_speakerVolume = s_speakerBeforeMute = quiet;
+        else
+            setVolume(quiet);
+        s_userMuted = false;
+        s_balance = defaults.balance;
+        memcpy(s_tone, defaults.tone, sizeof(s_tone));
+        s_visualizer.applyPreferences(defaults);
+        g_audioManager.setBalance(s_balance);
+        g_audioManager.setTone(s_tone[0], s_tone[1], s_tone[2]);
+        s_selectedStation = firstPresetStation();
+        s_lastStatus = 0;
+    }
+
     /** @brief Merkt den zentralen Radiozustand aus allen Bedienwegen ohne I/O, der Dienst fasst tatsächliche Änderungen zusammen. */
     void rememberRadioState()
     {
@@ -1047,7 +1078,7 @@ namespace
         s_btVersion = bt.version;
         s_btLevel = bt.link.headphoneLevel;
         s_btReports = bt.link.levelReports;
-        s_settings.setBluetooth(bt.present, bt.link, bt.version);
+        s_settings.setBluetooth(bt.present, bt.stand, bt.link, bt.version);
     }
 
     /** @brief Stoppt Audio vor WLAN-Zugriff, die Zugangsdaten bleiben bis zur Übergabe im begrenzten RAM-Puffer. */
@@ -1209,6 +1240,9 @@ namespace
                 }
                 else if (result.outcome == Settings::Outcome::Success)
                 {
+                    // Der Dienst hat die gesicherten Radiowerte schon gelöscht. Ohne diesen Schritt schriebe rememberRadioState() den bisherigen Stand vor dem Neustart zurück.
+                    if (result.type == T::ResetDefaults)
+                        resetRadioState();
                     s_config = result.config;
                     s_web.invalidateSessions();
                     s_settings.setConfiguration(s_config, result.revision);
@@ -2491,15 +2525,7 @@ void setup()
     }
     LOG_INFO_F("CHIPTEMPERATUR Sensor=%s", s_chipTemp ? "bereit" : "FEHLER");
     s_stations.loadStations();
-    for (int i = 0; i < s_stations.getStationCount(); ++i)
-    {
-        Station station;
-        if (s_stations.getStation(i, station) && station.preset && station.url[0])
-        {
-            s_selectedStation = i;
-            break;
-        }
-    }
+    s_selectedStation = firstPresetStation();
     // Vor jedem begin(), das Farben in Sprites oder Symbolcaches einbrennt. Ein Wechsel wirkt nach dem Neustart.
     Tab5Battery::Calibration batteryCalibration;
     if (Tab5Config::loadBattery(batteryCalibration))

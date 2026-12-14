@@ -57,6 +57,7 @@ namespace SettingsTab5Layout
         constexpr int TEXT_X = 42;                       ///< Titel und Untertitel, Original 28
         constexpr int TEXT_Y = 27;                       ///< Original 18
         constexpr int SUB_Y = 75;                        ///< Original 50
+        constexpr int TEXT_R = BOX_X + BOX_W - (TEXT_X - BOX_X); ///< 894, rechte Kante rechtsbündiger Angaben, Einzug wie TEXT_X
     }
 
     /** @brief Inhaltsbereich unter der Titelbox. */

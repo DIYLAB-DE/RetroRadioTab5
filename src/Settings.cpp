@@ -66,6 +66,7 @@ namespace
     constexpr int TITLE_TEXT_X = L::Title::TEXT_X; ///< X-Einzug von Titel und Untertitel
     constexpr int TITLE_TEXT_Y = L::Title::TEXT_Y; ///< Y-Position des Titels
     constexpr int SUB_TEXT_Y = L::Title::SUB_Y;    ///< Y-Position des Untertitels
+    constexpr int TITLE_TEXT_R = L::Title::TEXT_R; ///< Rechte Kante rechtsbündiger Angaben in der Titelbox
 
     // Inhaltsbereich unterhalb der Titelbox (sprite-relativ)
     constexpr int CONTENT_X = L::Content::X; ///< Linke Kante des Inhalts
@@ -1761,6 +1762,18 @@ void Settings::drawPanelBluetooth(UiCanvas *spr)
     }
 
     drawLabelField(spr, hostnameFieldRect(), ot(OKey::BT_SENDER_LABEL), ot(m_btPresent ? OKey::BT_SENDER_READY : OKey::BT_SENDER_MISSING));
+
+    // Firmwarestand des Senders rechtsbündig in der Titelbox auf Höhe des Untertitels, in dessen Schrift und Farbe. Ohne Pico bleibt die Stelle leer.
+    if (m_btPresent && m_btStand[0])
+    {
+        char firmware[48];
+        snprintf(firmware, sizeof(firmware), ot(OKey::BT_FIRMWARE_FMT), m_btStand);
+        spr->loadFont(ComfortaaBold24);
+        spr->setTextDatum(TR_DATUM);
+        spr->setTextColor(farbe(Rolle::EinTextNeben));
+        spr->drawString(firmware, TITLE_TEXT_R, SUB_TEXT_Y);
+        spr->unloadFont();
+    }
 }
 
 bool Settings::ukwEditable() const
@@ -1934,12 +1947,16 @@ void Settings::drawPanelUkw(UiCanvas *spr)
     pencil.drawButton(false);
 }
 
-void Settings::setBluetooth(bool present, const BtProtocol::LinkView &link, uint32_t version)
+void Settings::setBluetooth(bool present, const char *stand, const BtProtocol::LinkView &link, uint32_t version)
 {
     using BtProtocol::LinkState;
-    const bool shown = present != m_btPresent || link.state != m_btLink.state || strcmp(link.device.address, m_btLink.device.address) || strcmp(link.device.name, m_btLink.device.name);
+    // Angezeigt wird nur die Nummer des Stands, der Git-Commit ab „+“ entfällt.
+    char shortStand[sizeof(m_btStand)];
+    snprintf(shortStand, sizeof(shortStand), "%.*s", static_cast<int>(strcspn(stand, "+")), stand);
+    const bool shown = present != m_btPresent || strcmp(shortStand, m_btStand) || link.state != m_btLink.state || strcmp(link.device.address, m_btLink.device.address) || strcmp(link.device.name, m_btLink.device.name);
     const bool ukwShown = link.ukw.state != m_btLink.ukw.state || link.ukw.khz != m_btLink.ukw.khz || link.ukw.rate != m_btLink.ukw.rate || strcmp(link.ukw.chip, m_btLink.ukw.chip);
     m_btPresent = present;
+    memcpy(m_btStand, shortStand, sizeof(m_btStand));
     m_btLink = link;
     m_btVersion = version;
     // Die erste Änderung nach einem Auftrag ist sein Senden, das die Fehlerkennung löscht. Eine Kennung danach gehört zu ihm.

@@ -83,7 +83,7 @@ Auf der Seite **Bildschirm** stellst Du das **Hintergrundlicht** in Zehnerschrit
 
 Die Seite **Info & Neustart** zeigt unter **Netzwerk** WLAN-Name, Netzwerkname, IP-Adresse, Gateway, Signal, MAC-Adresse, Kanal, Zeitserver und den letzten Abgleich. Unter **System** stehen Prozessor, Speicher, Firmwaregröße, freier Arbeitsspeicher und die Chiptemperatur. Die **Version** ist die Nummer des installierten Release. Ganz unten nennt **I2C** in zwei Zeilen die erkannten Bausteine: oben die eingebauten des Tab5, darunter die Geräte an **Port A**.
 
-**neustart** startet das Tab5 nach einer Rückfrage neu. **zurücksetzen** stellt nach einer Rückfrage die Werkseinstellungen her: Alle WLAN-Profile und Einstellungen gehen dabei verloren. Es ist kein normaler Schritt bei einem Firmware-Update.
+**neustart** startet das Tab5 nach einer Rückfrage neu. **zurücksetzen** stellt nach einer Rückfrage die Werkseinstellungen her: Alle WLAN-Profile, die PIN und die Einstellungen gehen dabei verloren, ebenso die gesicherten Radiowerte (Lautstärke, Klangregler, Senderwahl und Visualisierung), die eigenen Farben des Themas Individuell und das FTP-Passwort. Die Senderliste bleibt erhalten. Es ist kein normaler Schritt bei einem Firmware-Update.
 
 ## Bedieneinheiten an Port A
 

@@ -508,6 +508,11 @@ void AppServices::execute()
         {
             m_result.error = Error::Invalid;
         }
+        // Vor der Konfiguration: Scheitert das Löschen, bleibt sie mit ihrer Revision unverändert und der Auftrag lässt sich wiederholen.
+        else if (m_work.type == Type::ResetDefaults && !resetStored())
+        {
+            m_result.error = Error::Storage;
+        }
         // Log-Schalter und PIN-Sperre schreiben wie im Original nur ihren eigenen Eintrag, der Sekundenzeiger ebenso. Alle anderen Aufträge schreiben den ganzen Datensatz.
         else if (m_result.changedFields == Settings::SerialLogs   ? !Tab5Config::saveSerialLogs(candidate.serialLogs)
                  : m_result.changedFields == Settings::PinLock    ? !Tab5Config::savePinLock(candidate.pinLock)
@@ -653,6 +658,30 @@ void AppServices::execute()
     LOG_INFO_F("DIENST Typ=%u Auftrag=%lu Ergebnis=%u Fehler=%u", static_cast<unsigned>(m_result.type), static_cast<unsigned long>(m_result.id), static_cast<unsigned>(m_result.outcome), static_cast<unsigned>(m_result.error));
     xQueueSend(m_results, &m_result, portMAX_DELAY);
     mbedtls_platform_zeroize(&m_result, sizeof(m_result));
+}
+
+bool AppServices::resetStored()
+{
+    const bool erased = Tab5Config::resetRadio() && m_rtc.resetRadio() && Tab5Config::resetModern() && Tab5Config::resetFtpPassword();
+    // Rücklesen auch nach einem Fehler: Der Stand im RAM soll zeigen, was nach dem nächsten Neustart gilt.
+    ModernFarben modern;
+    const bool modernStored = Tab5Config::loadModern(modern, false);
+    char password[FtpProtocol::PasswordCapacity]{};
+    Tab5Config::loadFtpPassword(password);
+    m_radioNvs = Tab5Config::loadRadio();
+    portENTER_CRITICAL(&m_configLock);
+    m_modern = modern;
+    m_modernStored = modernStored;
+    const bool passwordChanged = memcmp(m_ftpPassword, password, sizeof(m_ftpPassword)) != 0;
+    memcpy(m_ftpPassword, password, sizeof(m_ftpPassword));
+    // Bis der UI-Task Balance und Klang auf die Vorgaben gesetzt hat, unterscheiden sie sich von m_radioNvs. Die Sekunde Ruhe vor dem Speichern beginnt deshalb neu, damit der bisherige Stand nicht wieder in radio_v1 landet.
+    m_radioChanged = millis();
+    portEXIT_CRITICAL(&m_configLock);
+    FtpProtocol::wipe(password, sizeof(password));
+    if (passwordChanged)
+        m_ftpPasswordRevision.fetch_add(1);
+    LOG_INFO_F("Radiowerte, Modern-Farben und FTP-Passwort %s", erased ? "gelöscht" : "nicht vollständig gelöscht");
+    return erased;
 }
 
 SdServiceStatus AppServices::mediaStatus()

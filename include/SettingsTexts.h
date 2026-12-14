@@ -221,6 +221,7 @@ enum class SettingsTextKey : unsigned
     BT_SENDER_LABEL,
     BT_SENDER_READY,
     BT_SENDER_MISSING,
+    BT_FIRMWARE_FMT,
     MENU_UKW,
     UKW_TITLE,
     UKW_SUBTITLE,

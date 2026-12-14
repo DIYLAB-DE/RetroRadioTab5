@@ -223,6 +223,7 @@ namespace
         {"Sender", "Transmitter"},
         {"bereit", "ready"},
         {"nicht angeschlossen", "not connected"},
+        {"Bluetooth-Sender v%s", "Bluetooth transmitter v%s"},
         {"UKW/AM", "FM/AM"},
         {"UKW- und AM-Sender", "FM and AM transmitter"},
         {"Sender für Radios im Haus", "Transmitter for radios at home"},
